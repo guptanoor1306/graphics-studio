@@ -42,6 +42,8 @@ def zo_plate_for_frame(frame: dict, look_plate: str | None = None) -> str:
 
 
 def is_zo_renderable(frame: dict) -> bool:
+    if frame.get("imported") and frame.get("page"):
+        return True          # an imported graphic: its own page
     mode = str(frame.get("mode") or "fss").strip().lower()
     if mode in _ZO_STORYBOARD_ONLY:
         return False

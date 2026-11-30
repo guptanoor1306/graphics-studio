@@ -3019,8 +3019,10 @@ function fitCanvasEdit(){
  const s=stageFitInBox(boxW,boxH,w,h)*(window.nxZoom||1);
  const dw=w*s,dh=h*s;
  stageView.s=s;
- stageView.ox=(boxW-dw)/2;
- stageView.oy=(boxH-dh)/2;
+ const pan=window.nxPan||(window.nxPan={x:0,y:0}),cl=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));   // zoomed in: the frame can be moved around (two-finger scroll)
+ pan.x=dw>boxW?cl(pan.x,(boxW-dw)/2-40,(dw-boxW)/2+40):0;pan.y=dh>boxH?cl(pan.y,(boxH-dh)/2-40,(dh-boxH)/2+40):0;
+ stageView.ox=(boxW-dw)/2+pan.x;
+ stageView.oy=(boxH-dh)/2+pan.y;
  sc.style.transform=`translate(${stageView.ox}px,${stageView.oy}px) scale(${s})`;
  if(isPortraitStage(P?.theme)){
   sc.style.borderRadius=Math.max(8,Math.round(dw*0.038))+'px';

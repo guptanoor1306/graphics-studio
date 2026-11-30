@@ -359,6 +359,8 @@ MF_OVERLAY_TYPES = frozenset({"ribbon", "definition", "anchor"})
 
 def frame_wants_overlay(theme: str, frame: dict) -> bool:
     """True = full frame (skip html_overlay); False = anchor-style (emit overlay export)."""
+    if frame.get("imported"):
+        return True          # an imported graphic is drawn as it is (a see-through page stays see-through)
     if theme == "zero1-reel-graphics":
         return frame.get("type") in {"ost", "anchor"}
     if z1_plates.is_theme(theme):  # faceless IP: every frame is full screen
@@ -1896,6 +1898,44 @@ def _save_frame_reference(theme: str, pid: int, fid: str, raw: bytes) -> tuple[s
         img.convert("RGB").quantize(colors=256).save(buf, "PNG", optimize=True)
         data = buf.getvalue()
     return f"uploads/ref_{pid}_{safe}.png", data
+
+
+@app.post("/api/projects/{pid}/import")
+async def import_graphics(pid: int, req: Request):
+    """Import graphics (HTML, ZIP of them, pictures, layered PSDs) as frames of this video: they show with the generated
+    frames and open in the same editor. New frames go after the frame `after` (else at the end)."""
+    import importer
+    p = await _db_call(load, pid)
+    form = await req.form()
+    ups = []
+    for k, v in form.multi_items():
+        if k == "files" and getattr(v, "filename", None):
+            raw = await v.read()
+            if len(raw) > 200 * 1024 * 1024:
+                raise HTTPException(413, f"{v.filename} is too big (200 MB at most)")
+            ups.append((v.filename, raw))
+    if not ups:
+        raise HTTPException(400, "no files")
+    canvas = theme_canvas.canvas_for_theme(p["theme"])
+    made, bad = await asyncio.to_thread(importer.frames_from_files, p["theme"], ups, canvas)
+    if not made:
+        raise HTTPException(400, "Nothing could be imported: " + "; ".join(bad[:4]) if bad else "Nothing could be imported")
+    spec = p.get("spec") if isinstance(p.get("spec"), dict) else {}
+    spec = copy.deepcopy(spec) if spec else {"frames": []}
+    frames = spec.setdefault("frames", [])
+    have = {str(f.get("id")) for f in frames}
+    n, ids = 1, []
+    for fr in made:
+        while f"imp{n}" in have:
+            n += 1
+        fid = f"imp{n}"; have.add(fid); ids.append(fid)
+        fr.update({"id": fid, "type": "imported", "mode": "imported"})
+    after = str(form.get("after") or "")
+    at = next((i + 1 for i, f in enumerate(frames) if str(f.get("id")) == after), len(frames))
+    frames[at:at] = made
+    names = ", ".join(f["imported"]["name"] for f in made[:3]) + (f" and {len(made) - 3} more" if len(made) > 3 else "")
+    await _db_call(save, pid, who(req), f"imported {len(made)} graphic{'s' if len(made) != 1 else ''}: {names}", spec=spec)
+    return {**(await _db_call(load, pid)), "new_ids": ids, "skipped": bad}
 
 
 @app.post("/api/projects/{pid}/frames/{fid}/picture")
