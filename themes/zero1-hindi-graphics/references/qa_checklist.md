@@ -29,3 +29,16 @@ Every issue below shipped in at least one of V1–V3. The build's `WARN` lines c
 - [ ] SOP / QMARK "?" is the flat shard "?" made from the previous frame (`sop.qmark`), never a 3D or sculpted one.
 - [ ] Data frames keep the backdrop and carry only what the VO says in that beat (no invented side panels).
 - [ ] Pending `gen:` placeholders are listed in the final message (they are expected until images come back).
+
+**Finish rules** (`finish_rules.md`: the hand fixes on the team's final PSDs)
+- [ ] Headings and labels near-black Impact; red only on the number that hurts; green only for money left (and said in the report).
+- [ ] No red box with white Impact used as a label (cream strip + small arrow, or a blue box).
+- [ ] Receipt rows all one size (`"style":"receipt"`), never shrunk to fit; subtotal amount red.
+- [ ] Sky backdrop on every paper frame unless the user asked for plain paper.
+- [ ] Grid / meter / receipt shows the story state of this beat (carried over from the previous frame; rent matches where Arjun lives now).
+- [ ] Arjun does not block the main object; a no-Arjun version offered where he stands at the centre of a scale.
+- [ ] "Zoom in" delivered uncropped (the zoom is animation); checklists show every item, only the ticks change.
+- [ ] More than one object of a kind = separate layers (heap items, scales and cash, bulbs, gauge needle, pie numbers).
+- [ ] States of one graphic are `_b`/`_c` frames named by their state; listed in the report as one graphic.
+
+**Image QC before showing** (`finish_rules.md` §5): one-block bodies for everyone; Arjun matches the episode's approved Arjun; normal proportions on props; stick-line smile, dot eyes; small C-hands; faces to camera in crowds, small Arjun in rooms with natural windows, buildings front-on and whole; skyline landmarks front-on; paper-craft objects; objects sit on a base or hang from a nail; open office with colleagues; screens empty.

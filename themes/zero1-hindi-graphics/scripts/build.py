@@ -17,11 +17,14 @@ CSS = KIT / "templates" / "z1.css"
 # The old names stay as aliases so earlier specs still draw, now in the house colours.
 PALETTE = {"red": "#A4403B", "ink": "#1F1F1F", "black": "#000000", "gold": "#D7A742", "blue": "#447599",
            "tblue": "#447599", "teal": "#447599", "navy": "#447599", "white": "#FFFFFF", "grey": "#777777",
-           "yellow": "#D7A742", "tagbrown": "#1F1F1F", "xblue": "#A2BACC", "olive": "#D7A742", "sand": "#DAB08D"}
+           "yellow": "#D7A742", "tagbrown": "#1F1F1F", "xblue": "#A2BACC", "olive": "#D7A742", "sand": "#DAB08D",
+           # finish rules (references/finish_rules.md, from the team's final PSDs): near-black headings, a muted source line,
+           # and GREEN only for "money left" numbers / tiles (say so in the report when used)
+           "heading": "#202020", "source": "#3F3833", "green": "#3E8A2A", "greentile": "#68B534"}
 # Off-palette colours from earlier episodes/specs, drawn as their house colour.
 LEGACY = {"#B23636": "#A4403B", "#B13535": "#A4403B", "#B23636": "#A4403B", "#CD0000": "#A4403B", "#911212": "#A4403B",
           "#A03631": "#A4403B", "#992E2E": "#A4403B", "#E0A422": "#D7A742", "#F2C66D": "#D7A742", "#30749B": "#447599",
-          "#127FA6": "#447599", "#083061": "#447599"}
+          "#127FA6": "#447599", "#083061": "#447599", "#9E2F2F": "#A4403B", "#060606": "#202020"}
 PIE = ["#A4403B", "#447599", "#D7A742", "#C98A86", "#8FAEC4", "#E8CF8E"]   # the 3 house colours, then their tints
 BACKDROPS = {"sky": "asset:backdrops/sky_paper.jpg", "paper": "asset:backdrops/plain_paper.jpg",
              "desk": "asset:backdrops/desk_gridpaper.jpg"}
@@ -375,7 +378,8 @@ def t_table(ctx, gen, f, dark):
     else:
         x, y, w = f.get("x", 300), f.get("y", 190), f.get("w", 1320)
     desk = f.get("mount", "hung") == "desk"
-    fs = f.get("font_size", 40 if desk else 44)
+    receipt = f.get("style") == "receipt"     # finish rules: every row one size, label SemiBold 25 + amount Bold 25; subtotal amount red 34
+    fs = f.get("font_size", 25 if receipt else 40 if desk else 44)
     pad = f.get("pad", int(fs * (1.05 if desk else 0.42)))
     hc = {"blue": "#447599", "red": "#A4403B"}.get(f.get("header", "blue"), color(f.get("header")))
     upto = f.get("upto", len(f["rows"]))
@@ -392,7 +396,12 @@ def t_table(ctx, gen, f, dark):
         for j, c in enumerate(r):
             al = "left" if j == 0 else f.get("value_align", "left")
             wt = 300 if (j == 0 and "total" not in cls and "hl" not in cls) else 400
-            cells.append(f'<td style="padding:{pad}px 28px;font-size:{fs}px;font-weight:{wt};text-align:{al}">{md(c)}</td>')
+            size, col = fs, ""
+            if receipt and "total" not in cls.split():
+                wt = 600 if j == 0 else 700
+                if "subtotal" in cls and j > 0:
+                    wt, size, col = 800, max(fs, round(fs * 34 / 25)), ";color:#A4403B"
+            cells.append(f'<td style="padding:{pad}px 28px;font-size:{size}px;font-weight:{wt};text-align:{al}{col}">{md(c)}</td>')
         rows.append(f'<tr class="{cls.strip()}">' + "".join(cells) + "</tr>")
     head = f'<tr><th colspan="{ncol}" style="background:{hc};padding:{pad+4}px;font-size:{fs*1.25:.0f}px">{md(f["title"])}</th></tr>' if f.get("title") else ""
     ropes = ""
@@ -421,9 +430,14 @@ def t_idtag(ctx, gen, f, dark):
     return "\n".join(out)
 
 
-def hang_card(x, y, kicker, title, rope_top=0, w=None, title_size=56, kick_size=36, title_color="red", ctxurl=None):
+def num_or_heading(text):
+    """Finish rules: red is for the number that hurts; a name or heading is near-black."""
+    return "red" if re.search(r"[0-9₹%]", str(text or "")) else "heading"
+
+
+def hang_card(x, y, kicker, title, rope_top=0, w=None, title_size=56, kick_size=36, title_color=None, ctxurl=None):
     style = f"left:{x}px;top:{rope_top}px;" + (f"width:{w}px;" if w else "")
-    tc = color(title_color)
+    tc = color(title_color or num_or_heading(title))
     k = f'<div class="t br" style="font-size:{kick_size}px;color:#1F1F1F;margin-bottom:6px">{md(kicker)}</div>' if kicker else ""
     return (f'<div class="hang" style="{style}transform:translateX(-50%)"><div class="rope" style="height:{y-rope_top}px"></div><div class="eye"></div>'
             f'<div class="card" style="{"min-width:%dpx" % w if w else ""}">{k}<div class="t imp" style="font-size:{title_size}px;color:{tc}">{md(title)}</div></div></div>')
@@ -433,7 +447,7 @@ def t_hangtags(ctx, gen, f, dark):
     out = []
     for tg in f["tags"]:
         out.append(hang_card(tg.get("x", 960), tg.get("y", 230), tg.get("kicker"), tg["title"], tg.get("rope_top", 0), tg.get("w"),
-                             tg.get("size", 56 if tg.get("kicker") else 72), tg.get("kicker_size", 36), tg.get("color", "red" if tg.get("kicker") else "black")))
+                             tg.get("size", 56 if tg.get("kicker") else 72), tg.get("kicker_size", 36), tg.get("color", None if tg.get("kicker") else "black")))
     return "\n".join(out)
 
 
@@ -456,13 +470,14 @@ def t_checklist(ctx, gen, f, dark):
     plain ink tick boxes. Paper-craft, never a glossy or plastic board."""
     x, y, w = f.get("x", 560), f.get("y", 110), f.get("w", 700)
     n = f.get("checked", 0)
-    lis = "".join(f'<li class="t"><span class="box{" on" if i < n else ""}"></span><span>{md(t)}</span></li>' for i, t in enumerate(f["items"]))
+    isz = f.get("item_size", 32)       # finish rules: items Bricolage Regular 32 near-black, header Impact black, green ticks
+    lis = "".join(f'<li class="t" style="font-size:{isz}px"><span class="box{" on" if i < n else ""}"></span><span>{md(t)}</span></li>' for i, t in enumerate(f["items"]))
     board, clip, paper = _kit(ctx, "props/clipboard_board.jpg"), _kit(ctx, "props/clipboard_clip.png"), _kit(ctx, "backdrops/plain_paper.jpg")
     cw = int(w * .42)
     out = [f'<div class="clip paperclip" style="left:{x}px;top:{y}px;width:{w}px;background-image:url(\'{board}\')">'
            f'<img class="clampimg" src="{clip}" style="width:{cw}px;margin-left:{-cw // 2}px">'
            f'<div class="sheet" style="background-image:url(\'{paper}\')">'
-           f'<div class="t imp" style="font-size:76px;color:#111;margin-bottom:18px">{md(f.get("title","Checklist"))}</div><ul>{lis}</ul></div></div>']
+           f'<div class="t imp" style="font-size:{f.get("title_size", 56)}px;color:#000;margin-bottom:18px">{md(f.get("title","Checklist"))}</div><ul>{lis}</ul></div></div>']
     if f.get("photo"):
         px, py, pw = f.get("photo_pos", [x + w - 120, y + 30, 360])
         p, key = ctx.src(f["photo"])
