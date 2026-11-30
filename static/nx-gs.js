@@ -2476,16 +2476,17 @@ async function toolkitMenu(btn, kits) {
 }
 function newToolkitWin(kits) {
   kits = [].concat(kits);
-  win({ title: 'New', sub: 'Its own templates and categories, on the look of the theme you pick.',
-    body: `<label class="nx-fl">Name<input id="nxTkNm" placeholder="e.g. IPO New"></label>`
-      + `<label class="nx-fl">Theme<select id="nxTkTh">${kits.map(k => `<option value="${E(k)}">${E(tkKitName(k))}</option>`).join('')}</select></label>`
-      + `<label class="nx-fl">Categories <span class="nx-dim">(optional, comma-separated; you can add more later)</span><input id="nxTkCats" placeholder="e.g. Openers, Data, Comparisons, Endings"></label>`,
+  const w = win({ title: 'New', sub: 'A set of templates with its own categories, in the look of the theme you pick.',
+    body: `<label class="nx-fl"><span class="lb">Name</span><input id="nxTkNm" placeholder="e.g. IPO New"></label>`
+      + `<label class="nx-fl"><span class="lb">Theme</span><select id="nxTkTh">${kits.map(k => `<option value="${E(k)}">${E(tkKitName(k))}</option>`).join('')}</select></label>`
+      + `<label class="nx-fl"><span class="lb">Categories <i>optional</i></span><input id="nxTkCats" placeholder="e.g. Openers, Data, Endings"><span class="hint">Separate with commas. You can add more later.</span></label>`,
     ok: 'Create', onOk: async m => {
       const name = m.querySelector('#nxTkNm').value.trim(); if (!name) { toast('Give it a name', { err: true }); return false; }
       const theme = m.querySelector('#nxTkTh').value, categories = m.querySelector('#nxTkCats').value.split(',').map(x => x.trim()).filter(Boolean);
       const r = await api('/api/toolkit/new', { method: 'POST', body: JSON.stringify({ theme, name, categories }) });
       TK = null; toast(`“${name}” created`); await openToolkit(theme, r.pid);
     } });
+  w.el.querySelector('.nx-win').classList.add('nx-tkwin2');
   setTimeout(() => { const n = q1('#nxTkNm'), th = q1('#nxTkTh'); if (n && th) n.addEventListener('input', () => { const v = n.value.toLowerCase(); const hit = kits.find(k => v.includes(tkKitName(k).toLowerCase())); if (hit) th.value = hit; }); }, 40);   // "IPO New" picks the IPO theme
 }
 async function importToolkits() {
@@ -2697,15 +2698,17 @@ function toolkitView() {
   const m = main(), fs = studioFrames(), ver = id => frameVer[id] || 0;
   const plates = [['m2_right', 'Presenter on the right'], ['m2_left', 'Presenter on the left'], ['m2_centre', 'Presenter in the centre'], ['m1_close_left', 'Close, presenter on the left'], ['fss', 'Full screen (no presenter)']];
   const cats = tkCats(), cur = (S.tkCat || {})[P.id] || '', unc = fs.some(f => !f.tk_cat);
+  const sel = S.tkSel = new Set([...(S.tkSel || [])].filter(id => fs.some(f => f.id === id)));   // templates picked (⌘ / ⇧ click or their tick)
   const shown = fs.filter(f => !cur || (cur === '-' ? !f.tk_cat : f.tk_cat === cur));
   const n = k => k === '' ? fs.length : k === '-' ? fs.filter(f => !f.tk_cat).length : fs.filter(f => f.tk_cat === k).length;
   const catBar = `<div class="nx-tkcats">${[['', 'All'], ...cats.map(c => [c, c]), ...(unc && cats.length ? [['-', 'No category']] : [])].map(([k, nm]) => `<button type="button" class="nx-tkcat${cur === k ? ' on' : ''}" data-cat="${E(k)}">${E(nm)}<span>${n(k)}</span>${k && k !== '-' && cur === k ? `<i class="nx-tkcm" data-catmore="${E(k)}" role="button" aria-label="Rename or delete ${E(k)}" data-tip="Rename or delete this category">${I('more')}</i>` : ''}</button>`).join('')}<button type="button" class="nx-tkcat add" data-catadd>${I('plus')}Category</button></div>`;
-  m.innerHTML = `<div class="nx-top">${topLeftHTML()}<span class="nx-sp"></span><button class="nx-btn ghost" data-tkpsd>${I('upload')}Import PSD</button><button class="nx-btn primary" data-tknew>${I('plus')}New template</button></div>
+  m.innerHTML = `<div class="nx-top">${topLeftHTML()}<span class="nx-sp"></span><button class="nx-btn ghost" data-tkpsd data-tip="Pictures (PNG, JPG) and layered PSDs, several at once: each becomes a template${cur && cur !== '-' ? ` in ${E(cur)}` : ''}">${I('upload')}Upload</button><button class="nx-btn primary" data-tknew>${I('plus')}New template</button></div>
   <div class="nx-box"><div class="nx-tkh"><b>${fs.length} template${fs.length === 1 ? '' : 's'}</b><span>Ready-made frames ${E(kitName(P.theme))} videos can use instead of generating one. Click a template to edit it like any frame: text, layers, presenter photo.</span></div>
   ${catBar}
-  ${shown.length ? `<div class="nx-cards">${shown.map(f => `<div class="nx-card nx-tkc" data-tkf="${E(f.id)}" tabindex="0"><span class="nx-tkim"><img loading="lazy" alt="" src="${thumbUrl(P.id, f.id, ver(f.id) + '_' + Math.round(P.updated_at || 0), 480)}" onerror="this.style.visibility='hidden'"></span><div class="nx-tkn"><b>${E(f.name || 'Template')}</b>${f.tk_cat && !cur ? `<span class="nx-tkcl">${E(f.tk_cat)}</span>` : ''}<button class="nx-ib" data-tkmore="${E(f.id)}" aria-label="More" data-tip="More">${I('more')}</button></div></div>`).join('')}</div>`
+  ${shown.length ? `<div class="nx-cards">${shown.map(f => `<div class="nx-card nx-tkc${sel.has(f.id) ? ' sel' : ''}" data-tkf="${E(f.id)}" tabindex="0"><span class="nx-tkim"><span class="nx-tksel" data-tksel="${E(f.id)}" role="checkbox" aria-checked="${sel.has(f.id)}" aria-label="Pick ${E(f.name || 'template')}">${I('check')}</span><img loading="lazy" alt="" src="${thumbUrl(P.id, f.id, ver(f.id) + '_' + Math.round(P.updated_at || 0), 480)}" onerror="this.style.visibility='hidden'"></span><div class="nx-tkn"><b>${E(f.name || 'Template')}</b>${f.tk_cat && !cur ? `<span class="nx-tkcl">${E(f.tk_cat)}</span>` : ''}<button class="nx-ib" data-tkmore="${E(f.id)}" aria-label="More" data-tip="More">${I('more')}</button></div></div>`).join('')}</div>`
     : `<div class="nx-empty"><b>${fs.length ? `No templates in ${cur === '-' ? 'no category' : E(cur)} yet` : 'No templates yet'}</b>Start one on a kit photo, import a layered PSD, or open any ${E(kitName(P.theme))} video and use “Save to toolkit” on a frame${cur && cur !== '-' ? `; new templates made here go into ${E(cur)}` : ''}.<button class="nx-btn primary" data-tknew>${I('plus')}New template</button></div>`}</div>
-  <input type="file" id="nxTkPsd" accept=".psd" hidden>`;
+  ${sel.size ? `<div class="nx-fselbar"><b>${sel.size} template${sel.size === 1 ? '' : 's'} picked</b><span class="nx-sp"></span><button class="nx-btn sm" data-tkselmove>${I('folder')}Move to category</button><button class="nx-btn sm" data-tkseldel>${I('trash')}Delete</button><button class="nx-ib" data-tkselx aria-label="Clear" data-tip="Clear the picked templates">${I('x')}</button></div>` : ''}
+  <input type="file" id="nxTkPsd" accept=".psd,.png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" multiple hidden>`;
   bindTop(m);
   const after = async (r, msg) => { TK = null; P = await api(`/api/projects/${P.id}`); P.look = normLook(P.look); frameVer = {}; frameHistInit(); render(); toast(msg); return r; };
   m.onclick = e => {
@@ -2724,15 +2727,33 @@ function toolkitView() {
       { label: 'Move to category…', icon: 'folder', run: () => { const w2 = win({ title: 'Move to category', body: catField(cats, f.tk_cat || ''), ok: 'Move', onOk: async () => { await catOp('move', fid, get()); } }); const get = catFieldWire(w2.el); } },
       { label: 'Rename', icon: 'pencil', run: () => win({ title: 'Rename template', body: `<label class="nx-fl">Name<input id="nxTkRn" value="${E(f.name || '')}"></label>`, ok: 'Rename', onOk: async m2 => { const nm = m2.querySelector('#nxTkRn').value.trim(); if (!nm) return false; await putFrames({ [fid]: { ...f, name: nm } }, 'template renamed'); TK = null; render(); } }) },
       '-', { label: 'Delete template', icon: 'trash', red: true, run: () => win({ title: 'Delete this template?', text: 'Videos that already used it keep their frame.', ok: 'Delete', onOk: async () => { await api(`/api/projects/${P.id}`, { method: 'PUT', body: JSON.stringify({ spec: { ...P.spec, frames: P.spec.frames.filter(x => x.id !== fid) } }) }); await after(null, 'Template deleted'); } }) }]); }
-    const c = t.closest('[data-tkf]'); if (c) { selectedFrameId = c.dataset.tkf; return openEditMode(c.dataset.tkf); }
+    if (t.closest('[data-tkselx]')) { S.tkSel = new Set(); return render(); }
+    if (t.closest('[data-tkselmove]')) { const ids = [...sel]; const w2 = win({ title: `Move ${ids.length} template${ids.length === 1 ? '' : 's'}`, body: catField(cats, cur && cur !== '-' ? cur : ''), ok: 'Move', onOk: async () => { await catOp('move', ids.join(','), get()); S.tkSel = new Set(); render(); } }); const get = catFieldWire(w2.el); return; }
+    if (t.closest('[data-tkseldel]')) { const ids = new Set(sel); return win({ title: `Delete ${ids.size} template${ids.size === 1 ? '' : 's'}?`, text: 'Videos that already used them keep their frames.', ok: 'Delete', onOk: async () => { await api(`/api/projects/${P.id}`, { method: 'PUT', body: JSON.stringify({ spec: { ...P.spec, frames: P.spec.frames.filter(x => !ids.has(x.id)) } }) }); S.tkSel = new Set(); await after(null, `${ids.size} template${ids.size === 1 ? '' : 's'} deleted`); } }); }
+    const tick = t.closest('[data-tksel]'), c = t.closest('[data-tkf]');
+    if (c && (tick || e.metaKey || e.ctrlKey || e.shiftKey || sel.size)) {     // picking: the tick, ⌘ / ⇧ click, or any click once something is picked
+      const id = c.dataset.tkf;
+      if (e.shiftKey && S.tkAnchor) { const ids = shown.map(f => f.id), a = ids.indexOf(S.tkAnchor), b = ids.indexOf(id); if (a >= 0 && b >= 0) ids.slice(Math.min(a, b), Math.max(a, b) + 1).forEach(x => sel.add(x)); }
+      else sel.has(id) ? sel.delete(id) : sel.add(id);
+      S.tkAnchor = id; return render();
+    }
+    if (c) { selectedFrameId = c.dataset.tkf; return openEditMode(c.dataset.tkf); }
   };
-  q1('#nxTkPsd').onchange = async e => {
-    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-    const fd = new FormData(); fd.append('theme', P.theme); fd.append('file', f); fd.append('tk', String(P.id)); const into = (S.tkCat || {})[P.id]; if (into && into !== '-') fd.append('category', into);
-    toast(`Reading ${f.name}…`);
-    try { const r = await fetch('/api/toolkit/psd', { method: 'POST', body: fd }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.detail || 'That PSD could not be read'); await after(j, `Template made from ${f.name}`); }
+  const upload = async files => {         // several pictures / PSDs at once, into the open category
+    files = files.filter(f => /\.(png|jpe?g|webp|psd)$/i.test(f.name)); if (!files.length) return toast('Choose PNG, JPG or PSD files', { err: true });
+    const fd = new FormData(); fd.append('theme', P.theme); fd.append('tk', String(P.id)); const into = (S.tkCat || {})[P.id]; if (into && into !== '-') fd.append('category', into);
+    files.forEach(f => fd.append('files', f, f.name));
+    setWorkspaceLoading(true, `Adding ${files.length} template${files.length === 1 ? '' : 's'}…`);
+    try { const r = await fetch('/api/toolkit/upload', { method: 'POST', body: fd }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.detail || 'Those files could not be added');
+      await after(j, `${j.templates.length} template${j.templates.length === 1 ? '' : 's'} added${into && into !== '-' ? ` to ${into}` : ''}${j.skipped?.length ? ` · skipped ${j.skipped.length}` : ''}`); }
     catch (er) { toast(er.message || String(er), { err: true }); }
+    finally { setWorkspaceLoading(false); }
   };
+  const box = m.querySelector('.nx-box');
+  box.addEventListener('dragover', e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); box.classList.add('nx-dropf'); } });
+  box.addEventListener('dragleave', e => { if (!box.contains(e.relatedTarget)) box.classList.remove('nx-dropf'); });
+  box.addEventListener('drop', e => { box.classList.remove('nx-dropf'); const fs2 = [...(e.dataTransfer?.files || [])]; if (!fs2.length) return; e.preventDefault(); upload(fs2); });
+  q1('#nxTkPsd').onchange = async e => { const files = [...e.target.files]; e.target.value = ''; if (files.length) upload(files); };
 }
 
 window.nxBoot = async function () {

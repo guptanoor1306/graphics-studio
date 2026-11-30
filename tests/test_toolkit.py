@@ -149,3 +149,23 @@ def test_toolkit_export_import_carries_templates_and_pictures(monkeypatch, tmp_p
     assert p2["look"].get("toolkit") and p2["spec"]["tk_categories"] == ["Data"]
     html = p2["spec"]["frames"][0]["html"]
     assert "../assets/gen/" in html
+
+
+def test_upload_several_templates_into_a_category(monkeypatch, tmp_path):
+    import db_store, io
+    from PIL import Image
+    monkeypatch.setattr(db_store, "SQLITE_PATH", tmp_path / "studio.db")
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    import app, asset_gen
+    monkeypatch.setattr(asset_gen, "store", lambda theme, desc, data, ext, src: f"gen/test-{abs(hash(desc)) % 10**8}.{ext}")
+    from fastapi.testclient import TestClient
+    c = TestClient(app.app)
+    tk = c.post("/api/toolkit/new", json={"theme": "zo-product-graphics", "name": "Pics"}).json()
+    b = io.BytesIO(); Image.new("RGB", (192, 108), (200, 0, 0)).save(b, "PNG")
+    r = c.post("/api/toolkit/upload", data={"theme": "zo-product-graphics", "tk": str(tk["pid"]), "category": "Openers"},
+               files=[("files", ("a.png", b.getvalue(), "image/png")), ("files", ("b.png", b.getvalue(), "image/png")), ("files", ("c.txt", b"x", "text/plain"))])
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert [t["name"] for t in j["templates"]] == ["a", "b"] and all(t["cat"] == "Openers" for t in j["templates"]) and len(j["skipped"]) == 1
+    v = c.post("/api/toolkit/categories", json={"pid": tk["pid"], "op": "move", "name": ",".join(t["fid"] for t in j["templates"]), "to": "Data"}).json()
+    assert {t["cat"] for t in v["templates"]} == {"Data"}

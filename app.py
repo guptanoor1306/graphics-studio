@@ -1233,6 +1233,44 @@ async def toolkit_psd(req: Request, theme: str = Form(...), file: UploadFile = F
     return {"pid": tkp["id"], "template": toolkit.template_view(t)}
 
 
+@app.post("/api/toolkit/upload")
+async def toolkit_upload(req: Request):
+    """Several templates at once from pictures (PNG / JPG: the picture as one layer) and layered PSDs (their layers), into
+    toolkit `tk` and `category`."""
+    form = await req.form()
+    theme = str(form.get("theme") or "")
+    _need_toolkit(theme)
+    tkp = await _db_call(_toolkit_project, theme, form.get("tk") or None)
+    ups = [(v.filename, await v.read()) for k, v in form.multi_items() if k == "files" and getattr(v, "filename", None)]
+    if not ups:
+        raise HTTPException(400, "no files")
+    spec = dict(tkp.get("spec") or {"frames": []})
+    spec, cat = toolkit.with_category(spec, str(form.get("category") or ""))
+    frames = list(spec.get("frames") or [])
+    canvas = theme_canvas.canvas_for_theme(theme)
+    made, bad = [], []
+    for name, raw in ups:
+        try:
+            if name.lower().endswith(".psd"):
+                t = await asyncio.to_thread(toolkit.psd_to_template, raw, theme, frames,
+                                            lambda desc, data, ext: asset_gen.store(theme, desc, data, ext, "toolkit"))
+                t["name"] = re.sub(r"\.psd$", "", name, flags=re.I)[:80] or t.get("name")
+            elif re.search(r"\.(png|jpe?g|webp)$", name, re.I):
+                t = await asyncio.to_thread(toolkit.picture_template, theme, name, raw, frames, canvas)
+            else:
+                bad.append(f"{name}: not a PNG, JPG or PSD"); continue
+        except Exception as e:
+            bad.append(f"{name}: {type(e).__name__}"); continue
+        if cat:
+            t["tk_cat"] = cat
+        frames.append(t); made.append(t)
+    if not made:
+        raise HTTPException(400, "Nothing could be added: " + "; ".join(bad[:4]))
+    spec["frames"] = frames
+    await _db_call(save, tkp["id"], who(req), f"{len(made)} template{'s' if len(made) != 1 else ''} uploaded", spec=spec)
+    return {"pid": tkp["id"], "templates": [toolkit.template_view(t) for t in made], "skipped": bad}
+
+
 @app.get("/api/projects/{pid}/pdf-lines")
 async def pdf_lines(pid: int):
     """The storyboard PDF's text, line by line: what a toolkit frame can be picked for when there is no script."""
