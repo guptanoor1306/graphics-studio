@@ -37,7 +37,7 @@
 **Sizing kit characters:** the PNGs come at different native sizes; always set `w` (full-height Arjun ≈ 300–420 px wide on a 1080 canvas) and don't upscale a small asset past ~1.5×. Use a `gen` plate for big close-ups.
 
 **Text markup:** `*word*` = accent (red, or gold on dark frames) · `_word_` = italic · `**word**` = bold · `\n` = line break.
-**Colours:** use names only: red, blue, yellow (= gold), ink, black, white, grey (+ sand for dirt ground, xblue for pale explode blocks). Only RED #A4403B, BLUE #447599 and YELLOW #D7A742 are accents; the older names tblue, teal, navy, olive and tagbrown still work and draw in those colours.
+**Colours:** use names only: red, blue, yellow (= gold), ink, black, white, grey (+ sand for dirt ground, xblue for pale explode blocks), `heading` (#202020, frame headings and labels), `source` (#3F3833, source lines and legends), `green` / `greentile` (money left only, see `finish_rules.md`). Only RED #A4403B, BLUE #447599 and YELLOW #D7A742 are accents; the older names tblue, teal, navy, olive and tagbrown still work and draw in those colours.
 
 ## Types
 | type | fields |
@@ -47,11 +47,11 @@
 | `word` | `text`, `font` imp\|italic\|br, `size` 300, `color`, `pos` [x,y] (omit = centred), `kicker`, `sub`, `w`, `nowrap` true, `runoff` true (number deliberately runs off the right edge; silences the off-frame warning) |
 | `stat` | `value`, `label`, `label_pos` below\|above, `pos`, `align` left\|center\|right, `size` 136, `label_size` 50, `color`, `w`. Dark bg → gold value, white label, `*gold*` keywords |
 | `timeline` | `year`, `year_sub`, `year_y` 400, `size` 150, `grid` true, `caption`, `caption_pos`, `caption_size`, `curve` `{"points":[[x,y]…], "label":"MFI", "label_at":[x,y]}` + layers for the cut-out scene |
-| `table` | `title`, `header` blue\|red, `cols` (optional yellow sub-header row), `rows` [[label, value, …]], `row_styles` {"4":"hl"\|"total"}, `upto` (rows shown, for reveal states), `mount` hung\|desk, `x`,`y`,`w`, `font_size`, `pad`. Rows beyond `upto` are not drawn (the table grows downward as rows reveal) |
+| `table` | `style` "receipt" (all rows Bricolage 25: label SemiBold, amount Bold; `row_styles` "subtotal" = red amount 34), `title`, `header` blue\|red, `cols` (optional yellow sub-header row), `rows` [[label, value, …]], `row_styles` {"4":"hl"\|"total"}, `upto` (rows shown, for reveal states), `mount` hung\|desk, `x`,`y`,`w`, `font_size`, `pad`. Rows beyond `upto` are not drawn (the table grows downward as rows reveal) |
 | `idtag` | `tags`: [{`x`, `top` -516, `scale` 1, `fields` {Name, Age, Salary, Info, State}, `highlight` ["State"]}] (value "?" renders as big red ?) |
-| `hangtags` | `tags`: [{`x` (centre), `y` (card top), `kicker`, `title`, `size`, `color`, `w`}]: price tags (no kicker, black Impact) or boards (kicker + red Impact) |
+| `hangtags` | `tags`: [{`x` (centre), `y` (card top), `kicker`, `title`, `size`, `color`, `w`}]: price tags (no kicker, black Impact) or boards (kicker + Impact title: red when the title is a number, near-black when it is a name) |
 | `placards` | `items`: [{`text`, `x` (centre), `y` (top), `rot`, `size`, `w`, `stake`}] |
-| `checklist` | `title`, `items` [..], `checked` n, `x`,`y`,`w`, `photo` ref, `photo_pos` [x,y,w] |
+| `checklist` | `title`, `items` [..] (all items always written), `checked` n (green ticks), `title_size` 56, `item_size` 32, `x`,`y`,`w`, `photo` ref, `photo_pos` [x,y,w] |
 | `sop` | `items`: [{`n`, `kicker`, `title`, `img`, `x`,`y`, `w` 230, `rot`, `text_pos`, `size`}], `qmark` (picture ref — use the previous frame's `bg`; the kit draws the house shard "?" from it), `qmark_pos` [x, y, height] (default [810, 200, 640]) + layers (Arjun) |
 | `news_wall` | `items`: [{`source`, `headline`, `x`,`y`,`w`,`size`}] (auto-staggers if x/y omitted) |
 | `article` | `source`, `title`, `body`, `highlight` (exact substring of body), `date`, `mount` hung\|plain, `x`,`y`,`w`, `title_size` 52, `body_size` 34 |
@@ -65,3 +65,5 @@
 | `vignette` | binocular mask over `bg`; `color` |
 
 See `../examples/example_spec.json` for one working frame of every type.
+
+**Finish-rule assets** (`finish_rules.md`): `asset:props/finish/label_strip_cream.png` (label strip, put Impact 52 `heading` text on it), `arrow_green_up_small.png` / `arrow_red_down_small.png`, `arrow_handdrawn_up.png` / `arrow_handdrawn_down_left.png`, `legend_red_tile.png`, `green_tile_flat_3d.png`, `increment_rows_dotted_box.png`, `receipt_empty.png`, `comment_bubble_paper.png`, `tick_green_checkbox.png`, `savings_meter_gauge.png` + `_strip` + `_needle` (own layer, `rot` round the hub) + `_hub`, `sky_circle_shape_user.png` (the team's sky arc: x −20, y −870, w 1972 over `bg:"paper"`); `asset:characters/arjun_city_comment_sign.png` (closing comments frame).

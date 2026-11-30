@@ -97,6 +97,7 @@ def theme_rules(theme_dir: pathlib.Path) -> str:
             "references/spec_format.md",
             "references/frame_types.md",
             "references/style_guide.md",
+            "references/finish_rules.md",
             "references/theme.md",
             "references/character_and_prompts.md",
             "references/plates_index.md",

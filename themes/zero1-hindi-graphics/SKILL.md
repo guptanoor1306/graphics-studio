@@ -10,8 +10,8 @@ This IP is **faceless**: every second of VO sits on a designed frame, so the sto
 - wooden-block **Arjun** (head + neck + torso = ONE block, oval eyes, cut-paper hair, regional costume)
 - crumpled-paper + sky backdrops
 - twine-hung tags, boards and tables
-- Impact + Bricolage Grotesque type
-- **only 3 colours**: BLUE `#447599`, RED `#A4403B`, YELLOW `#D7A742` (plus ink/white for body text)
+- Impact + Bricolage Grotesque type: **headings and labels near-black**, red only for the number that hurts
+- **only 3 accent colours**: BLUE `#447599`, RED `#A4403B`, YELLOW `#D7A742` (plus near-black/white for text), and GREEN `#3E8A2A` only for "money left" (`references/finish_rules.md`)
 
 Built from 3 shipped episodes (V1 *State Culture × Money Mindset*, V2 *Noida Real Estate*, V3 *Kerala's Gold Obsession*).
 
@@ -31,11 +31,11 @@ Built from 3 shipped episodes (V1 *State Culture × Money Mindset*, V2 *Noida Re
   - `references/storyboard_rules.md` for the spine, density, Arjun and language rules.
 
   The corpora are the team's real VO → cue → final-frame records; imitate their thinking and their cue-writing voice.
-- **Building:** `references/spec_format.md`. `references/plates_index.md`: 138 textless scenes from past episodes, reuse them as backgrounds when a set matches. `references/style_at_a_glance.jpg` (one look).
+- **Building:** `references/finish_rules.md` **(always, before the spec)**: the hand fixes the designer made to the team's final PSDs ("1 Lakh Salary in Mumbai"), each now a rule; where it disagrees with `style_guide.md`, it wins. `references/spec_format.md`. `references/plates_index.md`: 138 textless scenes from past episodes, reuse them as backgrounds when a set matches. `references/style_at_a_glance.jpg` (one look).
 - **On demand:**
   - `references/frame_types.md` + `references/frames/_atlas_*.jpg` for layout references
   - `references/theme.md` + `references/character_and_prompts.md` before writing `gen` prompts (material judgement, palette, one-block body)
-  - `references/qa_checklist.md` before delivering
+  - `references/qa_checklist.md` before delivering (it includes the finish rules' image QC)
 - **Theme guard:** use only this kit. Do not borrow from varsity-*, zo-* or other channel skills.
 
 ## Step 1: Setup
@@ -179,7 +179,8 @@ Files are `<order>_<timestamp>_<what it shows>`; states keep their suffix (`_b`,
   - greyscale world + colour subject = focus
   - sepia / grey vignettes = past
   - red flood = crisis
-- **Type & colour:** Impact role (rendered with bundled Anton) for titles, years, big numbers and board names + Bricolage Grotesque for everything else. **Only three colours:** RED #A4403B (key numbers, emphasis, alerts), BLUE #447599 (neutral data, headers, info boxes), YELLOW #D7A742 (tags, positive highlights, numbers on dark frames). Spec colour names map onto these (gold/yellow = YELLOW; blue/tblue/teal/navy = BLUE). No other accent colours.
+- **Type & colour:** Impact role (rendered with bundled Anton) for titles, years, big numbers and board names + Bricolage Grotesque for everything else. **Headings and labels are near-black Impact (`heading` #202020), never red; RED #A4403B is only for the number that hurts** (a cost, an overrun, a negative value). BLUE #447599 (neutral data, label boxes, info cards), YELLOW #D7A742 (tags, numbers on dark frames). GREEN `green` #3E8A2A / `greentile` #68B534 only for "money left" (savings, what remains); say so in the report. Spec colour names map onto these (gold/yellow = YELLOW; blue/tblue/teal/navy = BLUE). No other accent colours.
+- **Finish rules (`references/finish_rules.md`):** labels on a scene are a cream paper strip + near-black Impact + small arrow (never a red box with white Impact); receipt rows are all one size (`table` `"style":"receipt"`: SemiBold 25 / Bold 25, subtotal red 34); sky is the default backdrop for every paper frame, grids and receipts included; the grid / meter / receipt shows the story state of that beat (rent changes when Arjun moves); Arjun never blocks the main object; "zoom in" happens in animation (never crop); a checklist shows all its items, only the ticks (green) animate; several objects of a kind = separate layers; the states of one graphic are `_b`/`_c` frames named by their state.
 - **On screen:** English, plus Romanised Hinglish phrases lifted from the VO ("Lekin!", "₹2 cr. ka 75% = ?"). Never Devanagari. Indian number grouping. Correct script typos.
 - **Generated images contain no text**: all words are kit layers.
 - **Arjun is locked** to `arjun_canonical_sheet.jpg` in every frame: face, hair, C-shaped toy hands (also in hand close-ups), thick block legs, proportions. **Props are paper craft**; lists use the kit `checklist`. **India maps** are always correct with every state border. The SOP **"?" is the flat shard "?"** cut from the previous frame (`sop.qmark`). **Data frames keep the backdrop** and show only what the VO says in that beat. Homes/rent → the **CUTAWAY** dollhouse (team favourite).
