@@ -45,3 +45,10 @@ def test_psd_keeps_its_groups(monkeypatch):
 def test_not_a_graphic():
     frames, bad = importer.frames_from_files("t", [("notes.docx", b"x")], (1920, 1080))
     assert not frames and bad
+
+
+def test_picture_and_its_source_chosen_together(monkeypatch):
+    monkeypatch.setattr(importer, "_store", lambda theme, raw, ext, hint: f"../assets/gen/{hint}.{ext}")
+    frames, bad = importer.frames_from_files("t", [("a.png", _png()), ("a.html", b"<html><body><b>Hi</b></body></html>"),
+                                                   ("b.png", _png()), ("b.svg", b"<svg width='10' height='10'></svg>"), ("c.png", _png())], (1920, 1080))
+    assert [(f["imported"]["kind"], f["imported"]["name"]) for f in frames] == [("html", "a.html"), ("html", "b.svg"), ("picture", "c.png")]

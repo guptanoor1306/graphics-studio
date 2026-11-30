@@ -539,14 +539,107 @@ const laImportBtn = () => (gsSteps() && QS.get('steps') && laImported() ? `<butt
   + (typeof P !== 'undefined' && P ? `<button class="nx-btn ghost" data-laimport data-tip="Graphics you already have (Claude HTML, a ZIP of them, PNG / JPG, layered PSD): each becomes a frame here, edited like the others" class="tip-l">${I('upload')}Import graphics</button>` : '');
 /* Import graphics: the files become frames of this video (after the last one), shown and edited here like the
    generated ones; marked Imported. Also by dropping files on the frames. */
-function laImport() {
-  const inp = document.createElement('input'); inp.type = 'file'; inp.multiple = true;
-  inp.accept = '.html,.htm,.zip,.png,.jpg,.jpeg,.webp,.psd,image/png,image/jpeg,image/webp,application/zip,text/html';
-  inp.onchange = () => { if (inp.files.length) importFiles([...inp.files]); };
-  inp.click();
+/* the Import graphics window, as LA Studio's Add graphics: Graphics (pictures / PSDs, and the source file each was made from)
+   or Folder or zip; what was chosen is listed before anything is added */
+const IMP_PIC = '.png,.jpg,.jpeg,.webp,.psd,.html,.htm,image/png,image/jpeg,image/webp,text/html', IMP_SRC = '.html,.htm,.svg,text/html,image/svg+xml';
+const impStem = n => String(n).replace(/\.[^.]+$/, '').replace(/(_ALPHA|_alpha|_preview|_PREVIEW|_overlay|_OVERLAY)$/, '');
+function pickFiles(accept, multi = true, dir = false) {
+  return new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.multiple = multi; if (accept) i.accept = accept; if (dir) i.webkitdirectory = true;
+    i.onchange = () => res([...i.files]); i.addEventListener('cancel', () => res([])); i.click(); });
+}
+function laImport(start) {
+  let tab = 'g', pics = [], srcs = [], pack = null; const urls = new Map();
+  const isPic = f => /\.(png|jpe?g|webp)$/i.test(f.name), isPsd = f => /\.psd$/i.test(f.name);
+  const prev = f => isPic(f) ? `<img src="${urls.get(f) || (urls.set(f, URL.createObjectURL(f)), urls.get(f))}" alt="">` : `<span class="nx-impic">${I(isPsd(f) ? 'layers' : 'file')}</span>`;
+  const matched = f => srcs.some(x => impStem(x.name) === impStem(f.name));
+  const kind = f => isPsd(f) ? 'PSD, keeps its own layers and groups' : /\.html?$/i.test(f.name) ? 'HTML, every layer exact' : matched(f) ? 'Picture, made from its HTML' : 'Picture, one layer';
+  const add = (now, more) => now.concat(more.filter(f => !now.some(x => x.name === f.name && x.size === f.size)));
+  const drop = (id, big, sub) => `<div class="nx-impdrop${big ? '' : ' slim'}" data-drop="${id}" role="button" tabindex="0">${I('download')}<b>${big ? 'Upload or drop' : E(sub)}</b>${big ? `<span>${E(sub)}</span>` : ''}</div>`;
+  const row = (f, k, sub, pill) => `<li>${prev(f)}<span class="nm"><b title="${E(f.name)}">${E(f.name.replace(/\.[^.]+$/, ''))}</b><small>${E(sub)}</small></span>${pill || ''}<button class="nx-ib sm" data-rm="${k}:${E(f.name)}" aria-label="Remove ${E(f.name)}">${I('x')}</button></li>`;
+  const alone = () => srcs.filter(x => !pics.some(f => impStem(f.name) === impStem(x.name)));
+  const gPane = () => { const any = pics.length || srcs.length;
+    return (any ? drop('pic', false, 'Add more graphics') : drop('pic', true, 'PNG, JPG, PSD or HTML, one or more'))
+      + (any ? `<ul class="nx-implist">${pics.map(f => row(f, 'pic', kind(f), matched(f) && !/\.html?$/i.test(f.name) ? `<span class="nx-imppill">${I('check')}HTML matched</span>` : '')).join('')}${alone().map(f => row(f, 'src', 'HTML, its picture is made from it')).join('')}</ul>` : '')
+      + `<div class="nx-impsrc">Source file <span>(optional)</span><span class="nx-note" data-tip="The file the picture was made from (Claude, ChatGPT code, Figma). With it every layer comes out exact. It goes with the picture of the same name.">${I('info')}</span></div>`
+      + (any ? drop('src', false, srcs.length ? 'Add more source files' : 'Add a source file (HTML or SVG)') : drop('src', true, 'HTML or SVG, with the same name as a graphic')); };
+  const fPane = () => pack ? `<div class="nx-imprev">${I('folder')}<span class="nm"><b>${E(pack.name)}</b><small>${E(pack.meta)}</small></span><button class="nx-ib sm" data-rm="pack:" aria-label="Remove">${I('x')}</button></div>`
+    : `<div class="nx-impdrop" data-drop="dir" role="button" tabindex="0">${I('download')}<b>Upload or drop</b><span>A folder or <u data-drop="zip" role="button" tabindex="0">a zip</u></span></div>`;
+  const count = () => tab === 'g' ? pics.length + alone().length : pack ? pack.files.length : 0;
+  const tabs = () => `<div class="nx-imptabs" role="tablist">${[['g', 'Graphics'], ['f', 'Folder or zip']].map(([k, n]) => `<button type="button" role="tab" data-itab="${k}" aria-selected="${tab === k}">${n}${tab !== k && (k === 'g' ? pics.length + srcs.length : pack) ? ` (${k === 'g' ? pics.length + alone().length : 1})` : ''}</button>`).join('')}</div>`;
+  const w = win({ title: 'Import graphics', ok: 'Add graphics', wide: true, body: '<div data-impbody></div>',
+    onOk: async () => { const files = tab === 'g' ? [...pics, ...srcs] : pack ? pack.files : [];
+      if (!files.length) { hint(tab === 'g' ? 'Choose a graphic first' : 'Choose a folder or a zip first'); return false; }
+      setTimeout(() => importFiles(files), 0); },
+    onClose: () => urls.forEach(u => URL.revokeObjectURL(u)) });
+  w.el.querySelector('.nx-win').classList.add('nx-impwin');
+  const foot = w.el.querySelector('.nx-wf'); const hs = document.createElement('span'); hs.className = 'nx-imphint'; hs.setAttribute('role', 'status'); foot.prepend(hs);
+  function hint(t) { hs.textContent = t; }
+  function redraw() { w.el.querySelector('[data-impbody]').innerHTML = tabs() + `<div class="nx-imppane">${tab === 'g' ? gPane() : fPane()}</div>`;
+    const n = count(); hint(n ? `${n} graphic${n === 1 ? '' : 's'} to add` : tab === 'f' && pack ? 'Opens when you add it' : 'Nothing chosen yet');
+    const ok = w.el.querySelector('[data-ok]'); ok.textContent = n > 1 ? `Add ${n} graphics` : 'Add graphics'; }
+  const setPack = (files, name) => { const keep = files.filter(f => !/(^|\/)(__MACOSX|\.)/.test(f.webkitRelativePath || f.name));
+    const g = keep.filter(f => /\.(png|jpe?g|webp|psd|html?|zip)$/i.test(f.name));
+    if (!g.length) return toast('No graphics (PNG, JPG, PSD or HTML) in that folder', { err: true });
+    pack = { name, files: keep, meta: /\.zip$/i.test(name) ? 'A zip: opened when you add it' : `${g.length} file${g.length === 1 ? '' : 's'} (sub-folders too)` }; tab = 'f'; redraw(); };
+  const take = (files, where) => { if (!files.length) return;
+    const zips = files.filter(f => /\.zip$/i.test(f.name)); if (zips.length && where !== 'src') return setPack(zips, zips[0].name);
+    if (where === 'src') srcs = add(srcs, files.filter(f => /\.(html?|svg)$/i.test(f.name)));
+    else { pics = add(pics, files.filter(f => /\.(png|jpe?g|webp|psd)$/i.test(f.name))); srcs = add(srcs, files.filter(f => /\.(html?|svg)$/i.test(f.name))); }
+    tab = 'g'; redraw(); };
+  w.el.addEventListener('click', async e => {
+    const t = e.target.closest('[data-itab]'); if (t) { tab = t.dataset.itab; return redraw(); }
+    const r = e.target.closest('[data-rm]'); if (r) { const [k, n] = r.dataset.rm.split(/:(.*)/s); if (k === 'pack') pack = null; else if (k === 'pic') pics = pics.filter(f => f.name !== n); else srcs = srcs.filter(f => f.name !== n); return redraw(); }
+    const d = e.target.closest('[data-drop]'); if (!d) return; e.stopPropagation();
+    if (d.dataset.drop === 'zip') { const f = await pickFiles('.zip,application/zip', false); return f.length && setPack(f, f[0].name); }
+    if (d.dataset.drop === 'dir') { const f = await pickFiles('', true, true); return f.length && setPack(f, (f[0].webkitRelativePath || '').split('/')[0] || 'Folder'); }
+    take(await pickFiles(d.dataset.drop === 'src' ? IMP_SRC : IMP_PIC), d.dataset.drop);
+  });
+  w.el.addEventListener('dragover', e => { const z = e.target.closest('[data-drop]'); if (z) { e.preventDefault(); z.classList.add('on'); } });
+  w.el.addEventListener('dragleave', e => { const z = e.target.closest('[data-drop]'); if (z && !z.contains(e.relatedTarget)) z.classList.remove('on'); });
+  w.el.addEventListener('drop', async e => { const z = e.target.closest('[data-drop]'); if (!z) return; e.preventDefault(); z.classList.remove('on');
+    const items = [...(e.dataTransfer.items || [])].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+    if (items.some(x => x.isDirectory)) { const all = await readEntries(items); return setPack(all, items.find(x => x.isDirectory).name); }
+    take([...e.dataTransfer.files], z.dataset.drop === 'src' ? 'src' : 'pic'); });
+  redraw(); if (start && start.length) take(start, 'pic');
+}
+/* an imported graphic is dragged among the frames (thumbnails in the strip or the All frames grid) to put it where it belongs */
+function bindFrameMove(m) {
+  let mv = null, at = null;
+  const clear = () => $$('.fdrop-b,.fdrop-a,.fmoving', m).forEach(n => n.classList.remove('fdrop-b', 'fdrop-a', 'fmoving'));
+  m.addEventListener('dragstart', e => { const t = e.target.closest && e.target.closest('[data-fmove]'); if (!t) return;
+    mv = t.dataset.fmove; e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/x-gs-frame', mv); } catch (_) {} requestAnimationFrame(() => t.classList.add('fmoving')); });
+  m.addEventListener('dragend', () => { mv = null; at = null; clear(); });
+  m.addEventListener('dragover', e => { if (!mv) return; const t = e.target.closest('.nx-fth[data-fid], .nx-gcard[data-fid]'); if (!t) return;
+    e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'move';
+    const r = t.getBoundingClientRect(), after = e.clientX > r.left + r.width / 2;
+    if (at && at.t === t && at.after === after) return; $$('.fdrop-b,.fdrop-a', m).forEach(n => n.classList.remove('fdrop-b', 'fdrop-a'));
+    at = { t, after }; t.classList.add(after ? 'fdrop-a' : 'fdrop-b'); });
+  m.addEventListener('drop', e => { if (!mv) return; e.preventDefault(); e.stopPropagation(); const a = at, id = mv; mv = null; at = null; clear();
+    if (!a) return; moveFrame(id, a.t.dataset.fid, a.after); });
+}
+async function moveFrame(id, toId, after) {
+  const fr = P?.spec?.frames; if (!fr || id === toId) return;
+  const before = fr.map(f => f); const i = fr.findIndex(f => String(f.id) === id); if (i < 0) return;
+  const [it] = fr.splice(i, 1); let j = fr.findIndex(f => String(f.id) === toId); if (j < 0) { fr.splice(i, 0, it); return; }
+  fr.splice(after ? j + 1 : j, 0, it);
+  if (fr.every((f, k) => f === before[k])) return;
+  selectedFrameId = id; render();
+  const save = note => api('/api/projects/' + P.id, { method: 'PUT', body: JSON.stringify({ spec: P.spec, note }) });
+  try { await save('moved ' + id); } catch (e) { P.spec.frames = before; render(); return toast(e.message || String(e), { err: true }); }
+  const n = studioFrames().findIndex(f => String(f.id) === id) + 1;
+  toast(`Moved: it is Frame ${n} now`, { undo: async () => { P.spec.frames = before; render(); try { await save('moved ' + id + ' back'); } catch (_) {} } });
+}
+async function readEntries(entries) {            // a dropped folder, sub-folders too
+  const out = [];
+  const walk = ent => new Promise(res => {
+    if (ent.isFile) return ent.file(f => { try { Object.defineProperty(f, 'webkitRelativePath', { value: ent.fullPath.replace(/^\//, '') }); } catch (_) {} out.push(f); res(); }, () => res());
+    const rd = ent.createReader(), all = []; const more = () => rd.readEntries(async es => { if (!es.length) { for (const x of all) await walk(x); return res(); } all.push(...es); more(); }, () => res()); more();
+  });
+  for (const e of entries) await walk(e);
+  return out;
 }
 async function importFiles(files) {
-  if (!P) return; const fd = new FormData(); files.forEach(f => fd.append('files', f, f.name));
+  if (!P) return; const fd = new FormData(); files.forEach(f => fd.append('files', f, f.webkitRelativePath || f.name));   // (a folder's files keep their place, so a page finds its pictures)
   setWorkspaceLoading(true, `Importing ${files.length === 1 ? files[0].name : files.length + ' files'}…`);
   let j; try { const r = await fetch(`/api/projects/${P.id}/import`, { method: 'POST', body: fd }); j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.detail || 'Those files could not be imported'); }
   catch (e) { setWorkspaceLoading(false); return toast(e.message || String(e), { err: true }); }
@@ -560,7 +653,7 @@ async function importFiles(files) {
 const toAnimate = () => !!QS.get('steps') && !laSteps().includes('psd');   // LA Studio with three steps: frames go to Animate; an older one: Make Layers
 const SEND = () => toAnimate() ? 'Send to Animate' : 'Make Layers';
 function bindTop(m) {
-  m.querySelector('[data-laimport]')?.addEventListener('click', laImport);
+  m.querySelector('[data-laimport]')?.addEventListener('click', () => laImport());
   m.querySelectorAll('[data-lapsd]').forEach(b => b.addEventListener('click', () => laPost('stage', { stage: 'psd' }).catch(() => {})));
   m.querySelector('[data-home]')?.addEventListener('click', goHomeNx);
   m.querySelector('[data-chn]')?.addEventListener('click', () => openChannel(chOfP().id));
@@ -973,7 +1066,7 @@ function framesView() {
   const cap = cur ? (() => { const tm = times[si] || {}; const range = tm.s != null ? `${mmss(tm.s)}${tm.e != null ? '–' + mmss(tm.e) : ''}` : ''; const note = cur.f ? sbForFrame(cur.f.id, P.storyboard) : ''; return `<b>Frame ${cur.i + 1}</b><span>${[range, cur.f ? frameType(cur.f) : 'To generate'].filter(Boolean).join(' · ')}</span>${note && !/^No storyboard line/.test(note) ? `<span class="nx-note" data-tip="${E(note.slice(0, 420))}">${I('info')}</span>` : ''}<span class="of">${si + 1} of ${its.length}</span>`; })() : '';
   const bigInner = !cur ? '' : cur.ph ? (genFor(P.id) ? `<div class="nx-ph0 nx-loading"><span class="nx-spin" aria-hidden="true"></span><b id="nxGenHead">${S.gen.kind === 'script' && !S.gen.written ? 'Writing the storyboard…' : `Making frame ${cur.i + 1}…`}</b><span id="nxGenMsg">${E(S.gen.msg || '')}</span><small>This can take a few minutes. You can keep working; frames appear here as they are ready.</small><button class="nx-btn ghost" data-stopgen style="margin-top:6px">${I('x')}Stop generating</button></div>` : `<div class="nx-ph0"><b>This frame isn't generated yet</b>Click <i>Generate next 10 frames</i> below to see it here.</div>`) : `<iframe id="nxBigFr" title="Frame ${cur.i + 1}" src="/preview/${P.id}/${encodeURIComponent(cur.f.id)}?v=${ver(cur.f.id)}"></iframe>`;
   const stage = S.strip === 'grid'
-    ? `<div class="nx-allg">${its.map((x, i) => `<div class="nx-gcard${i === si ? ' on' : ''}${x.f && fsel.has(String(x.f.id)) ? ' sel' : ''}" data-pick="${i}" role="button" tabindex="0"><span class="im${x.ph ? ' nx-shim' : ''}">${thumb(x)}${x.f?.imported ? `<span class="nx-impb">${I('imported')}Imported</span>` : ''}${x.f ? `<span class="nx-gck" aria-hidden="true">${I('check')}</span><button class="nx-gopen" data-gopen="${i}" data-tip="Edit layers of this frame (or double-click it)">${I('pencil')}Edit</button>` : ''}</span><span><b>Frame ${x.i + 1}</b> · ${x.f ? E(frameType(x.f)) : 'To generate'}</span></div>`).join('')}</div>${fselBar()}`
+    ? `<div class="nx-allg">${its.map((x, i) => `<div class="nx-gcard${i === si ? ' on' : ''}${x.f && fsel.has(String(x.f.id)) ? ' sel' : ''}" data-pick="${i}" role="button" tabindex="0"${x.f ? ` data-fid="${E(x.f.id)}"` : ''}${x.f?.imported ? ` draggable="true" data-fmove="${E(x.f.id)}" data-tip="Drag to move it among the frames"` : ''}><span class="im${x.ph ? ' nx-shim' : ''}">${thumb(x)}${x.f?.imported ? `<span class="nx-impb">${I('imported')}Imported</span>` : ''}${x.f ? `<span class="nx-gck" aria-hidden="true">${I('check')}</span><button class="nx-gopen" data-gopen="${i}" data-tip="Edit layers of this frame (or double-click it)">${I('pencil')}Edit</button>` : ''}</span><span><b>Frame ${x.i + 1}</b> · ${x.f ? E(frameType(x.f)) : 'To generate'}</span></div>`).join('')}</div>${fselBar()}`
     : `<div class="nx-bigw" id="nxBigW"><div class="nx-col"><div class="nx-tools" id="nxTools"><button class="nx-ib" id="nxUndo" data-undo data-tip="Undo">${I('undo')}</button><button class="nx-ib" id="nxRedo" data-redo data-tip="Redo">${I('redo')}</button><span class="sep"></span><button class="nx-btn dark" data-edit ${cur?.f ? '' : 'disabled'} data-tip="${E(editTip())}">${I('pencil')}Edit layers</button><span class="sep"></span><button class="nx-ib" data-zoom="-1" data-tip="Zoom out">${I('minus')}</button><button class="fit" data-zoom="0" data-tip="Fit the frame">Fit</button><button class="nx-ib" data-zoom="1" data-tip="Zoom in">${I('plus')}</button></div>
        ${S.banner ? `<div class="nx-banner ${S.banner.cls}">${E(S.banner.text)}</div>` : ''}
        <div class="nx-big" id="nxBig">${bigInner}</div><div class="nx-cap" id="nxCap">${cap}</div></div></div>
@@ -982,7 +1075,7 @@ function framesView() {
   <div class="nx-row" style="--lw:${S.lw}px">
     ${leftOn ? `<div class="nx-pan nx-left"><div class="nx-ph"><b>${head}</b><small>${nLines} lines · ${its.length} frames</small><button class="nx-ib" data-escript data-tip="Edit script">${I('pencil')}</button></div>${pdfRow}<div class="nx-lines" id="nxLines">${G.list.map(grp).join('')}</div><span class="nx-resz" data-resz></span></div>` : ''}
     <div class="nx-pan nx-mid"><div class="nx-stage"><div class="nx-vsw"><div class="nx-view"><button class="${S.strip === 'strip' ? 'on' : ''}" data-strip="strip" data-tip="One frame">${I('strip')}</button><button class="${S.strip === 'grid' ? 'on' : ''}" data-strip="grid" data-tip="All frames" class="tip-l">${I('grid')}</button></div></div>${stage}</div>
-    ${S.strip === 'grid' ? '' : `<div class="nx-film" id="nxFilm">${its.map((x, i) => `<button class="nx-fth${i === si ? ' on' : ''}${x.ph ? ' nx-shim' : ''}${x.f && fsel.has(String(x.f.id)) ? ' sel' : ''}" data-pick="${i}" aria-label="Frame ${x.i + 1}${x.f?.imported ? ' (imported)' : ''}">${thumb(x, 280)}<i>${x.i + 1}</i>${x.f?.imported ? `<span class="nx-impb" data-tip="Imported: ${E(x.f.imported.name || '')}">${I('imported')}</span>` : ''}</button>`).join('')}</div>`}</div>
+    ${S.strip === 'grid' ? '' : `<div class="nx-film" id="nxFilm">${its.map((x, i) => `<button class="nx-fth${i === si ? ' on' : ''}${x.ph ? ' nx-shim' : ''}${x.f && fsel.has(String(x.f.id)) ? ' sel' : ''}" data-pick="${i}"${x.f ? ` data-fid="${E(x.f.id)}"` : ''}${x.f?.imported ? ` draggable="true" data-fmove="${E(x.f.id)}"` : ''} aria-label="Frame ${x.i + 1}${x.f?.imported ? ' (imported)' : ''}">${thumb(x, 280)}<i>${x.i + 1}</i>${x.f?.imported ? `<span class="nx-impb" data-tip="Imported: ${E(x.f.imported.name || '')}">${I('imported')}</span>` : ''}</button>`).join('')}</div>`}</div>
   </div>
   <div class="nx-dock" id="nxDock"></div>
   <input type="file" id="nxPdfIn" accept="application/pdf,.pdf" hidden>`;
@@ -1028,10 +1121,11 @@ function framesView() {
     if (t.closest('[data-layersmenu]')) { const n = studioFrames().length; return menu(t.closest('[data-layersmenu]'), [{ label: cur?.f ? `This frame (Frame ${cur.i + 1})` : 'This frame', icon: 'frame', disabled: !cur?.f, run: () => makeLayers([String(cur.f.id)]) }, { label: 'Choose frames…', icon: 'check', run: chooseLayerFrames }, '-', { label: `All ${n} frames`, icon: 'frames', run: () => makeLayers() }, ...(toAnimate() ? ['-', { label: cur?.f ? `Open Frame ${cur.i + 1} in Photoshop` : 'Open this frame in Photoshop', icon: 'layers', disabled: !cur?.f, run: () => makeLayers([String(cur.f.id)], { photoshop: true }) }, { label: `Open all ${n} frames in Photoshop`, icon: 'layers', run: () => makeLayers(studioFrames().map(f => String(f.id)), { photoshop: true }) }] : [])]); }
     if (t.closest('[data-vmore]')) return videoMenu(t.closest('[data-vmore]'));
   };
+  bindFrameMove(m);
   const mid = q1('.nx-mid');
   if (mid) { mid.addEventListener('dragover', e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); mid.classList.add('nx-dropf'); } });
     mid.addEventListener('dragleave', e => { if (!mid.contains(e.relatedTarget)) mid.classList.remove('nx-dropf'); });
-    mid.addEventListener('drop', e => { mid.classList.remove('nx-dropf'); const fs = [...(e.dataTransfer?.files || [])]; if (!fs.length) return; e.preventDefault(); importFiles(fs); }); }
+    mid.addEventListener('drop', e => { mid.classList.remove('nx-dropf'); const fs = [...(e.dataTransfer?.files || [])]; if (!fs.length) return; e.preventDefault(); laImport(fs); }); }
   q1('#nxPdfIn').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) { if (!/pdf$/i.test(f.type) && !/\.pdf$/i.test(f.name)) return toast("That file couldn't be used (PDF only)", { err: true }); await addFile(f); } };
   const rz = q1('[data-resz]');
   if (rz) rz.onpointerdown = e => {
@@ -1231,24 +1325,31 @@ async function makeLayers(only, opt = {}) {
         if (bad) toast(`${bad} picture${bad === 1 ? '' : 's'} could not be split (${String(why[0]).slice(0, 90)}); their characters stay part of the background layer.`);
       } catch (e) { toast('Characters could not be separated this time; they stay part of the background layer.'); }
     }
-    const got = new Array(ids.length).fill(null); let done = 0, next = 0;
+    /* each frame goes to LA Studio as soon as it is ready (one batch): Animate opens on the first and shows the others coming */
+    label('Finding the project…');
+    const la = await laEnsureProject(P);
+    const batch = { id: `${P.id}-${Date.now().toString(36)}`, n: ids.length }, base = { project: { id: P.id, name: P.name, theme: P.theme }, la, batch, ...(opt.photoshop ? { photoshop: true } : {}) };
+    let done = 0, next = 0, sentN = 0, firstErr = null, chain = Promise.resolve();
+    const send = (files, end, csv) => (chain = chain.then(() => laPost('frames', { ...base, files, ...(csv ? { csv } : {}), ...(end ? { end: true } : {}) })));
+    if (!opt.photoshop) await laPost('frames', { ...base, files: [], start: true }).catch(() => {});   // LA Studio opens Animate now and shows the frames coming (an older one ignores it)
     label(`Preparing 0/${ids.length}…`);
     const one = async () => {                    // four frames at a time
       while (next < ids.length) {
         const i = next++;
-        const r = await fetch(`/api/projects/${P.id}/frames/${encodeURIComponent(ids[i])}/export.html`, { cache: 'no-store' });
-        if (r.status !== 404 && r.status !== 400) { if (!r.ok) throw new Error(`Frame ${i + 1}: ${await r.text()}`); got[i] = new File([await r.text()], `${names[i]}.html`, { type: 'text/html' }); }
-        label(`Preparing ${++done}/${ids.length}…`);
+        try {
+          const r = await fetch(`/api/projects/${P.id}/frames/${encodeURIComponent(ids[i])}/export.html`, { cache: 'no-store' });
+          if (r.status !== 404 && r.status !== 400) { if (!r.ok) throw new Error(`Frame ${i + 1}: ${await r.text()}`);
+            const f = new File([await r.text()], `${names[i]}.html`, { type: 'text/html' }); sentN++; send([f], false).catch(e => { firstErr = firstErr || e; }); }
+        } catch (e) { firstErr = firstErr || e; }
+        label(`${toAnimate() ? 'Sending' : 'Preparing'} ${++done}/${ids.length}…`);
       }
     };
     await Promise.all([one(), one(), one(), one()]);
-    const files = got.filter(Boolean);
-    if (!files.length) throw new Error(ids.length === 1 ? 'This frame could not be prepared: it did not render. Reload and try again.' : 'None of these frames could be prepared: they did not render. Reload and try again.');
     let csv = null; try { csv = await storyboardCsvFile(stem); } catch (_) {}
-    label('Finding the project…');
-    const la = await laEnsureProject(P);
-    label(toAnimate() ? 'Sending to Animate…' : 'Sending to Layers…');
-    await laPost('frames', { project: { id: P.id, name: P.name, theme: P.theme }, la, files, csv, ...(opt.photoshop ? { photoshop: true } : {}) });
+    await send([], true, csv).catch(e => { firstErr = firstErr || e; });   // the last message closes the batch (and brings the storyboard sheet)
+    if (!sentN) throw firstErr || new Error(ids.length === 1 ? 'This frame could not be prepared: it did not render. Reload and try again.' : 'None of these frames could be prepared: they did not render. Reload and try again.');
+    if (firstErr) toast(String(firstErr.message || firstErr).slice(0, 160), { err: true });
+    const files = { length: sentN };
     { const m = ls.get(sentKey(), {}); ids.forEach(id => { m[id] = sigOf(id); }); ls.set(sentKey(), m); }
     try { await _api0(`/api/projects/${P.id}/sent-layers`, { method: 'POST' }); P.look = { ...P.look, sent_layers: Date.now() / 1000 }; } catch (_) {}
     toast(opt.photoshop ? `${files.length} frame${files.length === 1 ? '' : 's'} on the way to Photoshop: LA Studio makes each PSD (or takes the one it made) and opens it there` : `${files.length} frame${files.length === 1 ? '' : 's'} sent to ${toAnimate() ? 'Animate' : 'Layers'}. Each becomes a layered PSD${toAnimate() ? ', ready to animate' : ''}.`);
@@ -1374,13 +1475,13 @@ const nxRCL = function () {
       if (seen.has(g)) return ''; seen.add(g);
       const open = (S.gopen || (S.gopen = new Set())).has(g), allHid = deco.every(x => inspEl(x)?.dataset.psdHidden);
       return `<div class="nx-lg deco${open ? ' open' : ''}" data-gname="${E(g)}"><button class="nx-ib sm" data-gchev aria-label="${open ? 'Close' : 'Open'}">${I('down')}</button><span class="gi">${I('sparkle')}</span><span class="nm"><b>Decorations</b><small>${deco.length} kit ${deco.length === 1 ? 'shape' : 'shapes'}</small></span>`
-        + `<button class="nx-ib" data-geye data-tip="${allHid ? 'Show' : 'Hide'} the decorations">${I(allHid ? 'eyeoff' : 'eye')}</button><button class="nx-tbtn grey" data-gun data-tip="Show the decorations as separate layers">Ungroup</button></div>`
+        + `<button class="nx-ib" data-geye data-tip="${allHid ? 'Show' : 'Hide'} the decorations">${I(allHid ? 'eyeoff' : 'eye')}</button><button class="nx-ib" data-gun data-tip="Ungroup: show the decorations as separate layers" aria-label="Ungroup">${I('ungroup')}</button></div>`
         + (open ? `<div class="nx-lgin">${deco.map(rowHTML).join('')}</div>` : '');
     }
     if (seen.has(g)) return ''; seen.add(g);
     const mem = rows.filter(x => gOf(x) === g), open = (S.gopen || (S.gopen = new Set())).has(g), allHid = mem.every(x => inspEl(x)?.dataset.psdHidden), mg = g.startsWith('m:');
     return `<div class="nx-lg${open ? ' open' : ''}${mg ? ' merged' : ''}" data-gname="${E(g)}" draggable="true"><button class="nx-ib sm" data-gchev aria-label="${open ? 'Close' : 'Open'}">${I('down')}</button><span class="gi">${I(mg ? 'merge' : 'folder')}</span><span class="nm" data-gren data-tip="Double-click to rename"><b>${E(g.slice(2))}</b> <small>${mg ? 'Merged' : 'Group'} · ${mem.length} layers</small></span>
-      <button class="nx-ib" data-geye data-tip="${allHid ? 'Show' : 'Hide'} ${mg ? 'it' : 'the group'}" class="tip-l">${I(allHid ? 'eyeoff' : 'eye')}</button><button class="nx-tbtn grey" data-gun data-tip="${mg ? 'Unmerge: separate layers again' : 'Ungroup (⌘⇧G): the layers stay, the group goes'}">${I('ungroup')}${mg ? 'Unmerge' : 'Ungroup'}</button></div>`
+      <button class="nx-ib" data-geye data-tip="${allHid ? 'Show' : 'Hide'} ${mg ? 'it' : 'the group'}" class="tip-l">${I(allHid ? 'eyeoff' : 'eye')}</button><button class="nx-ib" data-gun data-tip="${mg ? 'Unmerge: separate layers again' : 'Ungroup (⌘⇧G): the layers stay, the group goes'}" aria-label="${mg ? 'Unmerge' : 'Ungroup'}">${I('ungroup')}</button></div>`
       + (open ? `<div class="nx-lgin">${mem.map(rowHTML).join('')}</div>` : '');
   }).join('');
   $$('.nx-ls', list).forEach(n => n.classList.toggle('sel', sel.has(n.dataset.key)));

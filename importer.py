@@ -157,8 +157,17 @@ def html_frame(theme: str, name: str, text: str, files: dict[str, bytes] | None 
 def frames_from_files(theme: str, uploads: list[tuple[str, bytes]], canvas: tuple[int, int]) -> tuple[list[dict], list[str]]:
     """Every graphic in the files given (ZIPs opened), as new frames, in the order given; and what could not be used."""
     out, bad = [], []
+    loose = {n: r for n, r in uploads if not n.lower().endswith(".zip")}   # files chosen together go together (a picture and its HTML)
+    if loose:
+        try:
+            f2, b2 = _from_set(theme, loose, canvas)
+            out += f2; bad += b2
+        except Exception as e:
+            bad.append(str(e))
     for name, raw in uploads:
         low = name.lower()
+        if not low.endswith(".zip"):
+            continue
         try:
             if low.endswith(".zip"):
                 z = zipfile.ZipFile(io.BytesIO(raw))
@@ -167,9 +176,6 @@ def frames_from_files(theme: str, uploads: list[tuple[str, bytes]], canvas: tupl
                 out += f2; bad += [f"{name}: {b}" for b in b2]
                 if not f2 and not b2:
                     bad.append(f"{name}: no graphics inside")
-            else:
-                f2, b2 = _from_set(theme, {name: raw}, canvas)
-                out += f2; bad += b2
         except Exception as e:
             bad.append(f"{name}: {e}")
     return out, bad
@@ -187,9 +193,15 @@ def _from_set(theme, files: dict[str, bytes], canvas) -> tuple[list[dict], list[
     refs = {pathlib.PurePosixPath(r).name for k in htmls for r in re.findall(r"[\w./-]+\.(?:png|jpe?g|webp|gif)", files[k].decode("utf-8", "replace"), re.I)}
     for b, k in sorted(by_base.items(), key=lambda kv: kv[1]):
         out.append(html_frame(theme, k, files[k].decode("utf-8", "replace"), files))
+    for k in sorted(files):     # an SVG with the same name as a picture: the picture is made from it (its layers exact)
+        if k.lower().endswith(".svg") and _base(k) not in used and any(_base(x) == _base(k) for x in files if x.lower().endswith(PIC)):
+            used.add(_base(k))
+            out.append(html_frame(theme, k, f'<body>{files[k].decode("utf-8", "replace")}</body>', files))
     for k in sorted(files):
         low = k.lower()
-        if low.endswith(HTML) or low.endswith((".css", ".js", ".json", ".txt", ".md", ".csv", ".svg", ".ttf", ".otf", ".woff", ".woff2")):
+        if low.endswith(".svg"):
+            continue
+        if low.endswith(HTML) or low.endswith((".css", ".js", ".json", ".txt", ".md", ".csv", ".ttf", ".otf", ".woff", ".woff2")):
             continue
         if _base(k) in used:
             continue           # the picture of a graphic already imported as its HTML (X_ALPHA.png, X_preview.png)
