@@ -40,6 +40,30 @@ FLATTEN_JS = r"""(overlay) => {
 }"""
 
 
+EXPORT_V = "psdnames-1"   # raise when what the export page holds changes: frames cached before are made again
+
+PSD_NAMES_JS = r"""() => {
+  const tag = document.getElementById('psd-names'); if (!tag) return 0;
+  let d = {}; try { d = JSON.parse(tag.textContent || '{}'); } catch (_) {} tag.remove();
+  /* the keys are Edit layers' own: a kit field ("title"), a child path in a fixed design / html block ("page>0.3.1", "html>2.0"),
+     or "#n" for a part the kit draws (its decorations: the shapes in #decor) */
+  const byPath = (root, path) => { let el = root; for (const i of String(path).split('.')) { el = el && el.children[+i]; } return el || null; };
+  const rootOf = f => f === 'page' ? document.body : f === 'html' ? document.getElementById('content') : document.querySelector('[data-html-block="' + CSS.escape(f) + '"]');
+  const find = k => {
+    if (k.charAt(0) === '#') return [];
+    const own = [...document.querySelectorAll('[data-mf-path="' + CSS.escape(k) + '"],[data-mf-drag="' + CSS.escape(k) + '"]')].slice(0, 1);
+    if (own.length) return own;
+    const i = k.indexOf('>'); if (i < 0) return [];
+    const r = rootOf(k.slice(0, i)), el = r && byPath(r, k.slice(i + 1)); return el ? [el] : []; };
+  let n = 0;
+  Object.entries(d.names || {}).forEach(([k, v]) => find(k).forEach(el => { if (!el.hasAttribute('data-psd-name')) { el.setAttribute('data-psd-name', String(v).slice(0, 80)); n++; } }));
+  const deco = d.deco || [], dg = el => { if (!el.closest('[data-psd-group]')) el.setAttribute('data-psd-group', 'Decorations'); };
+  deco.forEach(k => find(k).forEach(dg));
+  if (deco.some(k => k.charAt(0) === '#')) document.querySelectorAll('#decor > *').forEach(dg);
+  return n;
+}"""
+
+
 _DATA_URI_CACHE: dict[str, str] = {}
 _EXPORT_PARALLEL = max(1, int(os.environ.get("EXPORT_PARALLEL", "4")))
 
@@ -278,6 +302,10 @@ async def _capture_page(
             out[png_key] = await pg.screenshot(
                 omit_background=True if overlay_png else False
             )
+        try:     # the names Edit layers shows, and its Decorations group: on the layers, for LA Studio's PSD
+            await pg.evaluate(PSD_NAMES_JS)
+        except Exception as e:
+            print("export: layer names not added:", e, flush=True)
         try:     # a fixed id on each piece that can be animated on its own (point-3, card-2): LA Studio finds it by that id
             await pg.evaluate(item_ids.ITEM_JS, item_ids.NOUN_RULES)
         except Exception as e:

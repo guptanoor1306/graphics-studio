@@ -3507,11 +3507,11 @@ const _api0=api;api=async(u,o={})=>{
 const LA_FORM=t=>/reel/.test(t||'')?'sf':'lf';
 async function laEnsureProject(proj){
  proj=proj||P;if(!proj)throw new Error('Open a video first.');
- if(LA.id)return LA.id;
+ // always asked of THIS person's LA Studio (projects are per person): the link saved here may be someone else's project
  const ch=CHANNELS.find(c=>c.themes.includes(proj.theme));
  const r=await laPost('project',{gs_id:String(proj.id),name:proj.name||'Graphics',channel:ch?ch.label:'',channel_id:ch?ch.id:'',form:LA_FORM(proj.theme)});
  const la=r&&r.la;if(!la)throw new Error('LA Studio could not make a project for this video.');
- try{await _api0('/api/la/link',{method:'POST',body:JSON.stringify({la_project:la,la_name:r.name||proj.name,project_id:proj.id})})}catch(_){}
+ if(la!==LA.id){LA.id=la;try{await _api0('/api/la/link',{method:'POST',body:JSON.stringify({la_project:la,la_name:r.name||proj.name,project_id:proj.id})})}catch(_){}}
  laPost('changed',{}).catch(()=>{});
  return la;
 }

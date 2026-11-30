@@ -167,6 +167,8 @@ textarea.nx-field{height:auto;min-height:120px;padding:10px 12px;resize:vertical
 .nx-top{position:relative}
 .nx-top>.nx-steps{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);flex:none;width:max-content;z-index:1}
 @media (max-width:1150px){.nx-top>.nx-steps{position:static;transform:none;flex:1;justify-content:flex-start}.nx-slink{flex-basis:60px}}
+.nx-top>.nx-steps.flow{position:static;transform:none;flex:1 1 auto;justify-content:flex-start;min-width:0}
+.nx-top>.nx-steps.flow .nx-slink{flex-basis:48px}
 /* the same steps as LA Studio's Animate and Edit on video: numbered circles on a thin line, the step you are on in black */
 .nx-step{white-space:nowrap;display:inline-flex!important;align-items:center;gap:8px;height:30px;padding:0 8px!important;border-radius:8px!important;font-size:12.5px;color:var(--mute);background:none!important}
 .nx-step:hover{background:var(--sunken)!important}
@@ -908,3 +910,23 @@ body.nx .nx-fl .hint{font-weight:400;color:var(--mute);font-size:12px}
 .nx-tkc.sel .nx-tksel{background:var(--accent);box-shadow:0 0 0 2px #fff;color:#fff}
 .nx-tkc.sel{box-shadow:0 0 0 2px var(--accent)}
 .nx-box.nx-dropf{outline:2px dashed var(--accent,#0071E3);outline-offset:-8px;background:color-mix(in srgb,var(--accent) 4%,#fff)}
+
+/* icon-only buttons of the bar (Import, Export, Earlier imports) and their hover cards */
+.nx-icb{width:40px;padding:0!important;justify-content:center;position:relative}
+.nx-split .nx-icb{width:38px}
+.nx-icb svg.i{width:17px;height:17px;margin:0!important}
+.nx-icn{position:absolute;top:-5px;right:-5px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--accent);color:#fff;font-size:10.5px;font-weight:600;display:grid;place-items:center;box-shadow:0 0 0 2px #fff}
+.nx-hcard{position:fixed;z-index:9999;width:320px;padding:12px 14px;background:#fff;border:1px solid var(--line,#E5E5EA);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.14);font-size:12.5px;color:var(--ink2,#3a3a3c);pointer-events:none}
+.nx-hcard b{display:block;font-size:13.5px;color:var(--ink,#1D1D1F);margin-bottom:3px}
+.nx-hcard p{margin:0 0 10px;line-height:1.4}
+.nx-hcard small{display:block;margin-top:8px;color:var(--mute,#6E6E73);font-size:11.5px;line-height:1.35}
+.hc-flow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:10px;border-radius:9px;background:#F5F5F7}
+.hc-flow>i{display:flex;color:var(--mute)}.hc-flow>i svg{width:12px;height:12px}
+.hc-file{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 7px;border-radius:5px;background:#fff;box-shadow:inset 0 0 0 1px #D2D2D7;font-size:10.5px;font-weight:600;color:#3a3a3c}
+.hc-file.big{height:30px;padding:0 9px;font-size:12px}.hc-file svg{width:13px;height:13px}
+.hc-frame{display:inline-flex;align-items:center;gap:5px;height:30px;padding:0 9px;border-radius:6px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.12);font-size:11.5px}
+.hc-frame svg{width:14px;height:14px;color:var(--accent)}.hc-frame b{display:inline;font-size:11.5px;margin:0}
+
+/* moving a group above / below another: a line where it lands */
+.nx-lg.drop-before{box-shadow:inset 0 3px 0 var(--accent,#0071E3)}
+.nx-lg.drop-after,.nx-lgin.drop-after{box-shadow:inset 0 -3px 0 var(--accent,#0071E3)}
