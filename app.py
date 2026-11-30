@@ -1004,16 +1004,34 @@ def export_frame_html(pid: int, fid: str):
 
 
 # ---------------------------------------------------------------- toolkit (ZO Product): ready-made frames
-def _toolkit_project(theme: str) -> dict:
-    """The kit's toolkit project (created the first time)."""
+def _toolkit_projects(theme: str) -> list[dict]:
+    """Every toolkit of this kit ({pid, name}), the first one made first. A kit can have several (e.g. "IPO New" next to
+    the first ZO IPO toolkit), each with its own templates and categories."""
     with connect() as c:
-        rows = c.execute("select id, look from projects where theme=? order by id", (theme,)).fetchall()
+        rows = c.execute("select id, name, look from projects where theme=? order by id", (theme,)).fetchall()
+    out = []
     for r in rows:
         try:
             if (json.loads(r["look"] or "{}") or {}).get("toolkit"):
-                return load(r["id"])
+                out.append({"pid": r["id"], "name": r["name"] or toolkit.NAME.get(theme, "Toolkit")})
         except ValueError:
             pass
+    return out
+
+
+def _toolkit_project(theme: str, pid=None) -> dict:
+    """A toolkit of the kit: the one asked for (pid), else the first (made the first time)."""
+    have = _toolkit_projects(theme)
+    if pid not in (None, ""):
+        try:
+            want = int(pid)
+        except (TypeError, ValueError):
+            raise HTTPException(400, "bad toolkit")
+        if not any(t["pid"] == want for t in have):
+            raise HTTPException(404, "that toolkit is not this kit's")
+        return load(want)
+    if have:
+        return load(have[0]["pid"])
     pid = insert_project(toolkit.NAME.get(theme, "Toolkit"), theme, "", json.dumps({**_DEFAULT_LOOK, "toolkit": True}),
                          "toolkit", time.time())
     save(pid, "toolkit", "toolkit created", spec={"frames": []})
@@ -1025,28 +1043,77 @@ def _need_toolkit(theme: str):
         raise HTTPException(400, "this kit has no toolkit yet")
 
 
+def _tk_view(tk: dict, theme: str) -> dict:
+    spec = tk.get("spec") or {}
+    frames = [f for f in spec.get("frames") or [] if isinstance(f, dict)]
+    return {"pid": tk["id"], "name": tk.get("name"), "theme": theme, "updated_at": tk.get("updated_at"),
+            "categories": toolkit.categories(spec), "templates": [toolkit.template_view(f) for f in frames]}
+
+
 @app.get("/api/toolkit")
-async def toolkit_get(theme: str):
+async def toolkit_get(theme: str, pid: str = ""):
     _need_toolkit(theme)
-    tk = await _db_call(_toolkit_project, theme)
-    frames = [f for f in (tk.get("spec") or {}).get("frames") or [] if isinstance(f, dict)]
-    return {"pid": tk["id"], "updated_at": tk.get("updated_at"), "templates": [toolkit.template_view(f) for f in frames]}
+    tk = await _db_call(_toolkit_project, theme, pid or None)
+    return {**_tk_view(tk, theme), "toolkits": await _db_call(_toolkit_projects, theme)}
+
+
+@app.post("/api/toolkit/new")
+async def toolkit_new(req: Request):
+    """Another toolkit for a kit (e.g. "IPO New" on the ZO IPO kit): its own templates and categories."""
+    b = await req.json()
+    theme = b.get("theme") or ""
+    _need_toolkit(theme)
+    name = re.sub(r"\s+", " ", str(b.get("name") or "")).strip()[:60]
+    if not name:
+        raise HTTPException(400, "give the toolkit a name")
+    have = await _db_call(_toolkit_projects, theme)
+    if not have:
+        await _db_call(_toolkit_project, theme)       # the kit's first toolkit stays the first
+    if any(t["name"].lower() == name.lower() for t in await _db_call(_toolkit_projects, theme)):
+        raise HTTPException(400, f"there is already a toolkit called {name}")
+    cats = [toolkit.clean_cat(c) for c in (b.get("categories") or []) if toolkit.clean_cat(c)]
+    pid = await _db_call(insert_project, name, theme, "", json.dumps({**_DEFAULT_LOOK, "toolkit": True}), who(req), time.time())
+    await _db_call(save, pid, who(req), "toolkit created", spec={"frames": [], "tk_categories": cats})
+    tk = await _db_call(load, pid)
+    return {**_tk_view(tk, theme), "toolkits": await _db_call(_toolkit_projects, theme)}
+
+
+@app.post("/api/toolkit/categories")
+async def toolkit_categories(req: Request):
+    """Add / rename / delete a toolkit's category, or move a template to another (op move: name = template id)."""
+    b = await req.json()
+    tk = await _db_call(load, int(b.get("pid") or 0))
+    if not toolkit.is_toolkit(tk):
+        raise HTTPException(400, "not a toolkit")
+    try:
+        spec = toolkit.category_op(tk.get("spec") or {"frames": []}, str(b.get("op") or ""), b.get("name") or "", b.get("to") or "")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    await _db_call(save, tk["id"], who(req), f"category {b.get('op')}", spec=spec)
+    return _tk_view(await _db_call(load, tk["id"]), tk["theme"])
+
+
+def _tk_add(tk: dict, t: dict, category: str) -> dict:
+    spec = dict(tk.get("spec") or {"frames": []})
+    spec, cat = toolkit.with_category(spec, category or "")
+    if cat:
+        t["tk_cat"] = cat
+    spec["frames"] = list(spec.get("frames") or []) + [t]
+    return spec
 
 
 @app.post("/api/toolkit/save")
 async def toolkit_save(req: Request):
-    """Save a video's frame as a template."""
+    """Save a video's frame as a template (into toolkit `tk`, else the kit's first; in `category`)."""
     b = await req.json()
     src = await _db_call(load, int(b["pid"]))
     _need_toolkit(src["theme"])
     fr = next((f for f in (src.get("spec") or {}).get("frames") or [] if str(f.get("id")) == str(b["fid"])), None)
     if not fr:
         raise HTTPException(404, "frame not found")
-    tk = await _db_call(_toolkit_project, src["theme"])
-    spec = dict(tk.get("spec") or {"frames": []})
-    frames = list(spec.get("frames") or [])
-    t = toolkit.from_frame(src, fr, b.get("name") or "", frames)
-    spec["frames"] = frames + [t]
+    tk = await _db_call(_toolkit_project, src["theme"], b.get("tk"))
+    t = toolkit.from_frame(src, fr, b.get("name") or "", list((tk.get("spec") or {}).get("frames") or []))
+    spec = _tk_add(tk, t, b.get("category") or "")
     await _db_call(save, tk["id"], who(req), f"template saved: {t['name']}", spec=spec)
     return {"pid": tk["id"], "template": toolkit.template_view(t)}
 
@@ -1057,32 +1124,29 @@ async def toolkit_blank(req: Request):
     b = await req.json()
     theme = b.get("theme") or "zo-product-graphics"
     _need_toolkit(theme)
-    tk = await _db_call(_toolkit_project, theme)
-    spec = dict(tk.get("spec") or {"frames": []})
-    frames = list(spec.get("frames") or [])
-    t = toolkit.blank(b.get("plate") or "m2_right", frames)
-    spec["frames"] = frames + [t]
+    tk = await _db_call(_toolkit_project, theme, b.get("tk"))
+    t = toolkit.blank(b.get("plate") or "m2_right", list((tk.get("spec") or {}).get("frames") or []))
+    spec = _tk_add(tk, t, b.get("category") or "")
     await _db_call(save, tk["id"], who(req), "new template", spec=spec)
     return {"pid": tk["id"], "template": toolkit.template_view(t)}
 
 
 @app.post("/api/toolkit/psd")
-async def toolkit_psd(req: Request, theme: str = Form(...), file: UploadFile = File(...)):
+async def toolkit_psd(req: Request, theme: str = Form(...), file: UploadFile = File(...), tk: str = Form(""), category: str = Form("")):
     """A template from a layered PSD (photo layer + live text + shapes + pictures)."""
     _need_toolkit(theme)
     raw = await file.read()
-    tk = await _db_call(_toolkit_project, theme)
-    spec = dict(tk.get("spec") or {"frames": []})
-    frames = list(spec.get("frames") or [])
+    tkp = await _db_call(_toolkit_project, theme, tk or None)
+    frames = list((tkp.get("spec") or {}).get("frames") or [])
     try:
         t = await asyncio.to_thread(toolkit.psd_to_template, raw, theme, frames,
                                     lambda desc, data, ext: asset_gen.store(theme, desc, data, ext, "toolkit"))
     except Exception as e:
         raise HTTPException(400, f"That PSD could not be read ({type(e).__name__}: {str(e)[:160]})")
     t["name"] = re.sub(r"\.psd$", "", file.filename or "", flags=re.I)[:80] or f"Template {len(frames) + 1}"
-    spec["frames"] = frames + [t]
-    await _db_call(save, tk["id"], who(req), f"template from PSD: {t['name']}", spec=spec)
-    return {"pid": tk["id"], "template": toolkit.template_view(t)}
+    spec = _tk_add(tkp, t, category)
+    await _db_call(save, tkp["id"], who(req), f"template from PSD: {t['name']}", spec=spec)
+    return {"pid": tkp["id"], "template": toolkit.template_view(t)}
 
 
 @app.get("/api/projects/{pid}/pdf-lines")
@@ -1101,7 +1165,7 @@ async def toolkit_frame(pid: int, req: Request):
     b = await req.json()
     p = await _db_call(load, pid)
     _need_toolkit(p["theme"])
-    tk = await _db_call(_toolkit_project, p["theme"])
+    tk = await _db_call(_toolkit_project, p["theme"], b.get("tk_pid"))
     tpl = next((f for f in (tk.get("spec") or {}).get("frames") or [] if str(f.get("id")) == str(b.get("tk_fid"))), None)
     if not tpl:
         raise HTTPException(404, "template not found")

@@ -872,3 +872,19 @@ body.nx .nx-cf input[type=color]::-moz-color-swatch{border:1px solid #E5E5EA;bor
 .fmoving{opacity:.4}
 .nx-fth.fdrop-b,.nx-gcard.fdrop-b .im{box-shadow:-4px 0 0 var(--accent,#0071E3)!important}
 .nx-fth.fdrop-a,.nx-gcard.fdrop-a .im{box-shadow:4px 0 0 var(--accent,#0071E3)!important}
+/* toolkit categories (in the toolkit, in Pick from toolkit) */
+.nx-tkcats{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
+.nx-tkcats.sm{gap:6px;margin:0 0 10px}
+.nx-tkcat{display:inline-flex!important;align-items:center;gap:6px;height:32px;padding:0 12px!important;border-radius:999px!important;box-shadow:inset 0 0 0 1px var(--line);font-size:13px;color:var(--ink2);background:#fff!important}
+.nx-tkcats.sm .nx-tkcat{height:28px;padding:0 10px!important;font-size:12.5px}
+.nx-tkcat span{color:var(--mute);font-size:12px}
+.nx-tkcat:hover{background:var(--sunken)!important}
+.nx-tkcat.on{background:#1D1D1F!important;color:#fff;box-shadow:none}
+.nx-tkcat.on span{color:rgba(255,255,255,.7)}
+.nx-tkcat.add{color:var(--accent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 35%,transparent)}
+.nx-tkcat.add svg.i{width:13px;height:13px}
+.nx-tkcm{display:inline-grid;place-items:center;width:20px;height:20px;margin-right:-6px;border-radius:50%;color:#fff;font-style:normal}
+.nx-tkcm:hover{background:rgba(255,255,255,.18)}
+.nx-tkcm svg.i{width:13px;height:13px}
+.nx-tkcl{flex:none;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 8px;border-radius:999px;background:#F2F2F5;color:var(--mute);font-size:11.5px}
+.nx-tkwhich{width:100%;height:32px;margin:0 0 8px;border:1px solid var(--line);border-radius:8px;padding:0 8px;font-size:13px;background:#fff}

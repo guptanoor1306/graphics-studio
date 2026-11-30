@@ -299,7 +299,7 @@ function renderChannel() {
   else if (vs.length && !filtered.length) empty = `<div class="nx-empty"><b>No videos match these filters</b><button class="nx-btn ghost" data-clearf>Clear filters</button></div>`;
   else empty = `<div class="nx-empty"><b>No videos in ${E(where)} yet</b>Make one from a script, a voice-over or a storyboard.<button class="nx-btn primary" data-new>${I('plus')}New</button></div>`;
   m.innerHTML = `<div class="nx-top"><div class="nx-crumb"><button data-home>Graphics</button>${I('chev')}<span class="nx-mark">${LOGO[c.id]}</span><b>${c.name}</b></div>${searchHTML()}</div>
-    <div class="nx-box${S.picked.size ? ' selmode' : ''}"><div class="nx-chrow">${tabs}<div class="nx-pright">${filterBtn()}${viewSwitch()}${kits.some(k => TK_THEMES.includes(k)) ? `<button class="nx-btn ghost lg" data-toolkit="${TK_THEMES.includes(S.kit) ? S.kit : ''}" data-tip="${TK_THEMES.includes(S.kit) ? `Ready-made frames for ${E(kitName(S.kit))} videos` : 'Ready-made frames for this channel’s videos'}">${I('frames')}Toolkit${TK_THEMES.includes(S.kit) ? '' : `<svg class="i" viewBox="0 0 16 16">${IC.chev}</svg>`}</button>` : ''}<button class="nx-btn primary lg" data-new>${I('plus')}New</button></div></div>
+    <div class="nx-box${S.picked.size ? ' selmode' : ''}"><div class="nx-chrow">${tabs}<div class="nx-pright">${filterBtn()}${viewSwitch()}${kits.some(k => TK_THEMES.includes(k)) ? `<button class="nx-btn ghost lg" data-toolkit="${TK_THEMES.includes(S.kit) ? S.kit : ''}" data-tip="${TK_THEMES.includes(S.kit) ? `Ready-made frames for ${E(kitName(S.kit))} videos` : 'Ready-made frames for this channel’s videos'}">${I('frames')}Toolkit<svg class="i" viewBox="0 0 16 16">${IC.chev}</svg></button>` : ''}<button class="nx-btn primary lg" data-new>${I('plus')}New</button></div></div>
     ${loading ? skeleton() : videosBlock(filtered, { showKit: multi && !S.kit, emptyHTML: empty })}</div>`;
   bindList(m, filtered);
 }
@@ -311,7 +311,7 @@ function bindList(m, vs) {
     if (t.closest('[data-home]')) return goHomeNx();
     const ch = t.closest('[data-ch]'); if (ch) return openChannel(ch.dataset.ch);
     if (t.closest('[data-new]')) return newVideo();
-    const tkb = t.closest('[data-toolkit]'); if (tkb) { if (tkb.dataset.toolkit) return openToolkit(tkb.dataset.toolkit); return menu(tkb, kitsOf(chById(S.ch)).filter(k => TK_THEMES.includes(k)).map(k => ({ label: `${kitName(k)} toolkit`, icon: 'frames', run: () => openToolkit(k) }))); }
+    const tkb = t.closest('[data-toolkit]'); if (tkb) return toolkitMenu(tkb, tkb.dataset.toolkit ? [tkb.dataset.toolkit] : kitsOf(chById(S.ch)).filter(k => TK_THEMES.includes(k)));
     if (t.closest('[data-cost]')) return costWin();
     if (t.closest('[data-clearq]')) { S.q = ''; return renderList(); }
     if (t.closest('[data-clearf]')) { S.fst.clear(); S.fpj = 'any'; return renderList(); }
@@ -2453,14 +2453,42 @@ const TK_THEMES = ['zo-product-graphics', 'zo-ipo-graphics'];
 const tkKit = () => !!P && TK_THEMES.includes(P.theme) && !P.look?.toolkit;
 const isTkProject = () => !!P?.look?.toolkit;
 let TK = null;
-async function tkLoad(theme, force) {
-  if (!force && TK && TK.theme === theme && Date.now() - TK.at < 30000) return TK;
-  const r = await api(`/api/toolkit?theme=${encodeURIComponent(theme)}`);
-  TK = { theme, pid: r.pid, templates: r.templates || [], v: Math.round(r.updated_at || 0), at: Date.now() };
+async function tkLoad(theme, force, pid) {
+  if (!force && TK && TK.theme === theme && (pid == null || String(TK.pid) === String(pid)) && Date.now() - TK.at < 30000) return TK;
+  const r = await api(`/api/toolkit?theme=${encodeURIComponent(theme)}${pid != null ? `&pid=${encodeURIComponent(pid)}` : ''}`);
+  TK = { theme, pid: r.pid, name: r.name, toolkits: r.toolkits || [], categories: r.categories || [], templates: r.templates || [], v: Math.round(r.updated_at || 0), at: Date.now() };
   return TK;
 }
-async function openToolkit(theme) {
-  try { const t = await tkLoad(theme, true); S.picked.clear(); await openVideo(t.pid); } catch (e) { toast(e.message || String(e), { err: true }); }
+async function openToolkit(theme, pid) {
+  try { const t = await tkLoad(theme, true, pid); S.picked.clear(); await openVideo(t.pid); } catch (e) { toast(e.message || String(e), { err: true }); }
+}
+/* the Toolkit button: every toolkit of the channel's kits (a kit can have several, e.g. "IPO New"), and New toolkit */
+async function toolkitMenu(btn, kits) {
+  const lists = await Promise.all(kits.map(k => api(`/api/toolkit?theme=${encodeURIComponent(k)}`).then(r => ({ k, tks: r.toolkits || [] })).catch(() => ({ k, tks: [] }))));
+  const items = [];
+  lists.forEach(({ k, tks }, i) => { if (i) items.push('-'); if (kits.length > 1) items.push({ head: kitName(k) });
+    tks.forEach(t => items.push({ label: t.name, icon: 'frames', run: () => openToolkit(k, t.pid) }));
+    items.push({ label: kits.length > 1 ? `New ${kitName(k)} toolkit…` : 'New toolkit…', icon: 'plus', run: () => newToolkitWin(k) }); });
+  menu(btn, items);
+}
+function newToolkitWin(theme) {
+  win({ title: 'New toolkit', sub: `On the ${kitName(theme)} look: its own templates and categories, next to the toolkits you have.`,
+    body: `<label class="nx-fl">Name<input id="nxTkNm" placeholder="e.g. IPO New"></label><label class="nx-fl">Categories <span class="nx-dim">(optional, comma-separated; you can add more later)</span><input id="nxTkCats" placeholder="e.g. Openers, Data, Comparisons, Endings"></label>`,
+    ok: 'Make toolkit', onOk: async m => {
+      const name = m.querySelector('#nxTkNm').value.trim(); if (!name) { toast('Give the toolkit a name', { err: true }); return false; }
+      const categories = m.querySelector('#nxTkCats').value.split(',').map(x => x.trim()).filter(Boolean);
+      const r = await api('/api/toolkit/new', { method: 'POST', body: JSON.stringify({ theme, name, categories }) });
+      TK = null; toast(`Toolkit “${name}” made`); await openToolkit(theme, r.pid);
+    } });
+}
+/* a category picker: the toolkit's categories, or a new one */
+function catField(cats, cur = '', id = 'nxTkCat') {
+  return `<label class="nx-fl">Category<select id="${id}"><option value="">No category</option>${cats.map(c => `<option${c === cur ? ' selected' : ''}>${E(c)}</option>`).join('')}<option value="__new">New category…</option></select></label><label class="nx-fl" id="${id}NewL" hidden>New category<input id="${id}New" placeholder="e.g. Openers"></label>`;
+}
+function catFieldWire(m, id = 'nxTkCat') {
+  const sel = m.querySelector('#' + id), nl = m.querySelector('#' + id + 'NewL');
+  sel.onchange = () => { nl.hidden = sel.value !== '__new'; if (!nl.hidden) nl.querySelector('input').focus(); };
+  return () => sel.value === '__new' ? m.querySelector('#' + id + 'New').value.trim() : sel.value;
 }
 function tkLines() {
   if (!scriptOn() && !(episodeTranscript?.segments?.length) && pdfOn() && S.pdfLines?.pid === P.id) return { src: 'pdf', list: S.pdfLines.lines.map(t => ({ t: null, text: t })) };
@@ -2561,25 +2589,36 @@ async function tkPicker(pre) {
   if (!tkLines().list.length && P.has_episode_transcript && !episodeTranscript?.segments) { try { episodeTranscript = await api(`/api/projects/${P.id}/episode-transcript`); } catch (_) {} }
   const L = tkLines();
   if (!L.list.some(l => l.text.trim())) return toast('Add the script, a voice-over or a storyboard PDF with text first: a toolkit frame is picked for some of its lines.', { err: true });
-  let T; try { T = await tkLoad(P.theme); } catch (e) { return toast(e.message || String(e), { err: true }); }
+  let T; try { T = await tkLoad(P.theme, false, S.tkPid?.[P.theme]); } catch (e) { return toast(e.message || String(e), { err: true }); }
   if (!T.templates.length) return win({ title: 'The toolkit is empty', text: 'Make templates first: open <b>Toolkit</b> on the ZO page, start one on a kit photo, import a PSD, or use <b>Save to toolkit</b> on a frame.', ok: 'Open the toolkit', onOk: () => openToolkit(P.theme) });
   const own = tkOwner(L.list.length);
   let a = pre?.a ?? null, b = pre?.b ?? null, tpl = null;
   const lineRows = () => L.list.map((l, j) => !l.text.trim() ? '' : `<button type="button" class="nx-tkl${a != null && j >= a && j <= b ? ' on' : ''}${own[j]?.tk_from ? ' used' : ''}" data-j="${j}"${own[j]?.tk_from ? ` data-tip="Already in a toolkit frame"` : ''}><time>${l.t != null ? mmss(l.t) : ''}</time><span>${E(l.text.trim())}</span></button>`).join('');
   const body = `<div class="nx-tkp"><div class="nx-tkp-l"><small>1 · Lines this frame is for <i>(click, shift-click to add more)</i></small><div class="nx-tkls" id="nxTkLs">${lineRows()}</div></div>
-    <div class="nx-tkp-r"><small>2 · Template</small><div class="nx-tkts">${T.templates.map(t => `<button type="button" class="nx-tkt" data-t="${E(t.fid)}"><img loading="lazy" alt="" src="${thumbUrl(T.pid, t.fid, T.v, 320)}"><span>${E(t.name)}</span></button>`).join('')}</div></div></div>`;
+    <div class="nx-tkp-r"><small>2 · Template</small><div id="nxTkHead"></div><div class="nx-tkts"></div></div></div>`;
   const w = win({ title: 'Pick from toolkit', sub: 'No generating: the template is copied, then edit its text and layers as usual.', body, ok: 'Add frame', wide: true,
     onOk: async () => {
       if (a == null) { toast('Choose the lines this frame is for', { err: true }); return false; }
       if (!tpl) { toast('Choose a template', { err: true }); return false; }
       const text = L.list.slice(a, b + 1).map(l => l.text.trim()).filter(Boolean).join('\n');
-      const r = await api(`/api/projects/${P.id}/toolkit-frame`, { method: 'POST', body: JSON.stringify({ tk_fid: tpl, lines: [a, b], text, src: L.src }) });
+      const r = await api(`/api/projects/${P.id}/toolkit-frame`, { method: 'POST', body: JSON.stringify({ tk_fid: tpl, tk_pid: T.pid, lines: [a, b], text, src: L.src }) });
       P = r; P.look = normLook(P.look); frameHistInit(); selectedFrameId = r.new_fid; S.phSel = null;
       render(); loadList();
       toast('Toolkit frame added. Edit layers to put in this video’s words.');
     } });
   const el = w.el; el.querySelector('.nx-win').classList.add('nx-tkwin');
   const draw = () => { el.querySelector('#nxTkLs').innerHTML = lineRows(); };
+  let cat = '';      // a category picked above the templates ('' = all)
+  const drawT = () => {      // the toolkit (when the kit has several) and its categories, then its templates
+    const ts = T.templates.filter(t => !cat || (cat === '-' ? !t.cat : t.cat === cat)), unc = T.templates.some(t => !t.cat) && T.categories.length;
+    el.querySelector('#nxTkHead').innerHTML = (T.toolkits.length > 1 ? `<select class="nx-tkwhich" data-tkwhich>${T.toolkits.map(t => `<option value="${t.pid}"${t.pid === T.pid ? ' selected' : ''}>${E(t.name)}</option>`).join('')}</select>` : '')
+      + (T.categories.length ? `<div class="nx-tkcats sm">${[['', 'All'], ...T.categories.map(c => [c, c]), ...(unc ? [['-', 'No category']] : [])].map(([k, n]) => `<button type="button" class="nx-tkcat${cat === k ? ' on' : ''}" data-cat="${E(k)}">${E(n)}</button>`).join('')}</div>` : '');
+    el.querySelector('.nx-tkts').innerHTML = ts.length ? ts.map(t => `<button type="button" class="nx-tkt${tpl === t.fid ? ' on' : ''}" data-t="${E(t.fid)}"><img loading="lazy" alt="" src="${thumbUrl(T.pid, t.fid, T.v, 320)}"><span>${E(t.name)}</span></button>`).join('') : `<p class="nx-dim">No templates ${T.templates.length ? 'in this category' : 'in this toolkit yet'}.</p>`;
+  };
+  drawT();
+  el.querySelector('#nxTkHead').addEventListener('click', e => { const c = e.target.closest('[data-cat]'); if (c) { cat = c.dataset.cat; drawT(); } });
+  el.querySelector('#nxTkHead').addEventListener('change', async e => { if (!e.target.matches('[data-tkwhich]')) return;
+    try { T = await tkLoad(P.theme, true, e.target.value); (S.tkPid = S.tkPid || {})[P.theme] = T.pid; tpl = null; cat = ''; drawT(); } catch (er) { toast(er.message, { err: true }); } });
   el.querySelector('#nxTkLs').addEventListener('click', e => {
     const r = e.target.closest('[data-j]'); if (!r) return; const j = +r.dataset.j;
     if (e.shiftKey && a != null) { a = Math.min(a, j); b = Math.max(b, j); }
@@ -2617,35 +2656,64 @@ async function genRest() {
 
 async function saveToToolkit() {
   const f = studioFrames().find(x => x.id === selectedFrameId); if (!f) return;
-  win({ title: 'Save to toolkit', sub: 'A copy of this frame becomes a template every ZO video can use.', body: `<label class="nx-fl">Template name<input id="nxTkName" value="${E(f.name || '')}" placeholder="e.g. Anchor right · heading + 3 points"></label>`, ok: 'Save to toolkit',
-    onOk: async m => { const name = m.querySelector('#nxTkName').value.trim(); await api('/api/toolkit/save', { method: 'POST', body: JSON.stringify({ pid: P.id, fid: f.id, name }) }); TK = null; toast('Saved to the toolkit'); } });
+  let T; try { T = await tkLoad(P.theme, true, S.tkPid?.[P.theme]); } catch (e) { return toast(e.message || String(e), { err: true }); }
+  const many = T.toolkits.length > 1;
+  const w = win({ title: 'Save to toolkit', sub: `A copy of this frame becomes a template every ${E(kitName(P.theme))} video can use.`,
+    body: `<label class="nx-fl">Template name<input id="nxTkName" value="${E(f.name || '')}" placeholder="e.g. Anchor right · heading + 3 points"></label>`
+      + (many ? `<label class="nx-fl">Toolkit<select id="nxTkWhich">${T.toolkits.map(t => `<option value="${t.pid}"${t.pid === T.pid ? ' selected' : ''}>${E(t.name)}</option>`).join('')}</select></label>` : '')
+      + `<div id="nxTkCatBox">${catField(T.categories)}</div>`, ok: 'Save to toolkit',
+    onOk: async m => { const name = m.querySelector('#nxTkName').value.trim(), tk = many ? +m.querySelector('#nxTkWhich').value : T.pid, category = getCat();
+      await api('/api/toolkit/save', { method: 'POST', body: JSON.stringify({ pid: P.id, fid: f.id, name, tk, category }) });
+      (S.tkPid = S.tkPid || {})[P.theme] = tk; TK = null;
+      toast(`Saved to ${many ? T.toolkits.find(t => t.pid === tk)?.name || 'the toolkit' : 'the toolkit'}${category ? ` · ${category}` : ''}`); } });
+  let getCat = catFieldWire(w.el);
+  if (many) w.el.querySelector('#nxTkWhich').onchange = async e => { try { const t2 = await tkLoad(P.theme, true, e.target.value); w.el.querySelector('#nxTkCatBox').innerHTML = catField(t2.categories); getCat = catFieldWire(w.el); } catch (_) {} };
 }
 
-/* the toolkit itself: its templates as cards */
+/* the toolkit itself: its templates as cards, by category */
+const tkCats = () => { const out = []; [...(P?.spec?.tk_categories || []), ...(P?.spec?.frames || []).map(f => f.tk_cat)].forEach(c => { c = String(c || '').trim(); if (c && !out.some(x => x.toLowerCase() === c.toLowerCase())) out.push(c); }); return out; };
+async function catOp(op, name, to = '') {
+  await api('/api/toolkit/categories', { method: 'POST', body: JSON.stringify({ pid: P.id, op, name, to }) });
+  P = await api(`/api/projects/${P.id}`); P.look = normLook(P.look); frameHistInit(); TK = null;
+  toast({ add: `Category “${name}” added`, rename: `Renamed to “${to}”`, delete: `Category “${name}” deleted`, move: to ? `Moved to ${to}` : 'Category taken off' }[op] || 'Done');
+  render();
+}
 function toolkitView() {
   const m = main(), fs = studioFrames(), ver = id => frameVer[id] || 0;
   const plates = [['m2_right', 'Presenter on the right'], ['m2_left', 'Presenter on the left'], ['m2_centre', 'Presenter in the centre'], ['m1_close_left', 'Close, presenter on the left'], ['fss', 'Full screen (no presenter)']];
+  const cats = tkCats(), cur = (S.tkCat || {})[P.id] || '', unc = fs.some(f => !f.tk_cat);
+  const shown = fs.filter(f => !cur || (cur === '-' ? !f.tk_cat : f.tk_cat === cur));
+  const n = k => k === '' ? fs.length : k === '-' ? fs.filter(f => !f.tk_cat).length : fs.filter(f => f.tk_cat === k).length;
+  const catBar = `<div class="nx-tkcats">${[['', 'All'], ...cats.map(c => [c, c]), ...(unc && cats.length ? [['-', 'No category']] : [])].map(([k, nm]) => `<button type="button" class="nx-tkcat${cur === k ? ' on' : ''}" data-cat="${E(k)}">${E(nm)}<span>${n(k)}</span>${k && k !== '-' && cur === k ? `<i class="nx-tkcm" data-catmore="${E(k)}" role="button" aria-label="Rename or delete ${E(k)}" data-tip="Rename or delete this category">${I('more')}</i>` : ''}</button>`).join('')}<button type="button" class="nx-tkcat add" data-catadd>${I('plus')}Category</button></div>`;
   m.innerHTML = `<div class="nx-top">${topLeftHTML()}<span class="nx-sp"></span><button class="nx-btn ghost" data-tkpsd>${I('upload')}Import PSD</button><button class="nx-btn primary" data-tknew>${I('plus')}New template</button></div>
-  <div class="nx-box"><div class="nx-tkh"><b>${fs.length} template${fs.length === 1 ? '' : 's'}</b><span>Ready-made frames ZO videos can use instead of generating one. Click a template to edit it like any frame: text, layers, presenter photo.</span></div>
-  ${fs.length ? `<div class="nx-cards">${fs.map(f => `<div class="nx-card nx-tkc" data-tkf="${E(f.id)}" tabindex="0"><span class="nx-tkim"><img loading="lazy" alt="" src="${thumbUrl(P.id, f.id, ver(f.id) + '_' + Math.round(P.updated_at || 0), 480)}" onerror="this.style.visibility='hidden'"></span><div class="nx-tkn"><b>${E(f.name || 'Template')}</b><button class="nx-ib" data-tkmore="${E(f.id)}" aria-label="More" data-tip="More">${I('more')}</button></div></div>`).join('')}</div>`
-    : `<div class="nx-empty"><b>No templates yet</b>Start one on a kit photo, import a layered PSD, or open any ZO video and use <i>Save to toolkit</i> on a frame.<button class="nx-btn primary" data-tknew>${I('plus')}New template</button></div>`}</div>
+  <div class="nx-box"><div class="nx-tkh"><b>${fs.length} template${fs.length === 1 ? '' : 's'}</b><span>Ready-made frames ${E(kitName(P.theme))} videos can use instead of generating one. Click a template to edit it like any frame: text, layers, presenter photo.</span></div>
+  ${catBar}
+  ${shown.length ? `<div class="nx-cards">${shown.map(f => `<div class="nx-card nx-tkc" data-tkf="${E(f.id)}" tabindex="0"><span class="nx-tkim"><img loading="lazy" alt="" src="${thumbUrl(P.id, f.id, ver(f.id) + '_' + Math.round(P.updated_at || 0), 480)}" onerror="this.style.visibility='hidden'"></span><div class="nx-tkn"><b>${E(f.name || 'Template')}</b>${f.tk_cat && !cur ? `<span class="nx-tkcl">${E(f.tk_cat)}</span>` : ''}<button class="nx-ib" data-tkmore="${E(f.id)}" aria-label="More" data-tip="More">${I('more')}</button></div></div>`).join('')}</div>`
+    : `<div class="nx-empty"><b>${fs.length ? `No templates in ${cur === '-' ? 'no category' : E(cur)} yet` : 'No templates yet'}</b>Start one on a kit photo, import a layered PSD, or open any ${E(kitName(P.theme))} video and use “Save to toolkit” on a frame${cur && cur !== '-' ? `; new templates made here go into ${E(cur)}` : ''}.<button class="nx-btn primary" data-tknew>${I('plus')}New template</button></div>`}</div>
   <input type="file" id="nxTkPsd" accept=".psd" hidden>`;
   bindTop(m);
   const after = async (r, msg) => { TK = null; P = await api(`/api/projects/${P.id}`); P.look = normLook(P.look); frameVer = {}; frameHistInit(); render(); toast(msg); return r; };
   m.onclick = e => {
     const t = e.target;
-    if (t.closest('[data-tknew]')) return menu(t.closest('[data-tknew]'), plates.map(([k, l]) => ({ label: l, icon: 'frame', run: async () => { try { const r = await api('/api/toolkit/blank', { method: 'POST', body: JSON.stringify({ theme: P.theme, plate: k }) }); await after(r, 'New template added'); } catch (er) { toast(er.message, { err: true }); } } })));
+    const into = cur && cur !== '-' ? cur : '';   // a template made while a category is open goes into it
+    const ca = t.closest('[data-catadd]'); if (ca) return win({ title: 'New category', body: '<label class="nx-fl">Name<input id="nxCatNm" placeholder="e.g. Openers"></label>', ok: 'Add category', onOk: async m2 => { const nm = m2.querySelector('#nxCatNm').value.trim(); if (!nm) return false; await catOp('add', nm); (S.tkCat = S.tkCat || {})[P.id] = nm; render(); } });
+    const cm = t.closest('[data-catmore]'); if (cm) { e.stopPropagation(); const c = cm.dataset.catmore; return menu(cm, [
+      { label: 'Rename category', icon: 'pencil', run: () => win({ title: 'Rename category', body: `<label class="nx-fl">Name<input id="nxCatRn" value="${E(c)}"></label>`, ok: 'Rename', onOk: async m2 => { const to = m2.querySelector('#nxCatRn').value.trim(); if (!to) return false; await catOp('rename', c, to); S.tkCat[P.id] = to; render(); } }) },
+      '-', { label: 'Delete category', icon: 'trash', red: true, run: () => win({ title: `Delete “${c}”?`, text: `Its ${n(c)} template${n(c) === 1 ? '' : 's'} stay in the toolkit, with no category.`, ok: 'Delete category', onOk: async () => { await catOp('delete', c); S.tkCat[P.id] = ''; render(); } }) }]); }
+    const cb = t.closest('[data-cat]'); if (cb) { (S.tkCat = S.tkCat || {})[P.id] = cb.dataset.cat; return render(); }
+    if (t.closest('[data-tknew]')) return menu(t.closest('[data-tknew]'), plates.map(([k, l]) => ({ label: l, icon: 'frame', run: async () => { try { const r = await api('/api/toolkit/blank', { method: 'POST', body: JSON.stringify({ theme: P.theme, plate: k, tk: P.id, category: into }) }); await after(r, `New template added${into ? ` to ${into}` : ''}`); } catch (er) { toast(er.message, { err: true }); } } })));
     if (t.closest('[data-tkpsd]')) return q1('#nxTkPsd').click();
     const mo = t.closest('[data-tkmore]');
     if (mo) { const fid = mo.dataset.tkmore, f = fs.find(x => x.id === fid); return menu(mo, [
       { label: 'Edit', icon: 'pencil', run: () => { selectedFrameId = fid; openEditMode(fid); } },
+      { label: 'Move to category…', icon: 'folder', run: () => { const w2 = win({ title: 'Move to category', body: catField(cats, f.tk_cat || ''), ok: 'Move', onOk: async () => { await catOp('move', fid, get()); } }); const get = catFieldWire(w2.el); } },
       { label: 'Rename', icon: 'pencil', run: () => win({ title: 'Rename template', body: `<label class="nx-fl">Name<input id="nxTkRn" value="${E(f.name || '')}"></label>`, ok: 'Rename', onOk: async m2 => { const nm = m2.querySelector('#nxTkRn').value.trim(); if (!nm) return false; await putFrames({ [fid]: { ...f, name: nm } }, 'template renamed'); TK = null; render(); } }) },
       '-', { label: 'Delete template', icon: 'trash', red: true, run: () => win({ title: 'Delete this template?', text: 'Videos that already used it keep their frame.', ok: 'Delete', onOk: async () => { await api(`/api/projects/${P.id}`, { method: 'PUT', body: JSON.stringify({ spec: { ...P.spec, frames: P.spec.frames.filter(x => x.id !== fid) } }) }); await after(null, 'Template deleted'); } }) }]); }
     const c = t.closest('[data-tkf]'); if (c) { selectedFrameId = c.dataset.tkf; return openEditMode(c.dataset.tkf); }
   };
   q1('#nxTkPsd').onchange = async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-    const fd = new FormData(); fd.append('theme', P.theme); fd.append('file', f);
+    const fd = new FormData(); fd.append('theme', P.theme); fd.append('file', f); fd.append('tk', String(P.id)); const into = (S.tkCat || {})[P.id]; if (into && into !== '-') fd.append('category', into);
     toast(`Reading ${f.name}…`);
     try { const r = await fetch('/api/toolkit/psd', { method: 'POST', body: fd }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.detail || 'That PSD could not be read'); await after(j, `Template made from ${f.name}`); }
     catch (er) { toast(er.message || String(er), { err: true }); }
