@@ -87,3 +87,38 @@ def test_paraphrased_frame_lands_on_its_free_line():
     # nothing in common: still the free line, never a toolkit line
     out = toolkit.merge_rest(kept, [{"id": "6", "vo": "zzz qqq"}], lines, "script")
     assert next(f for f in out if f["id"] == "6")["lines"] == [3, 3]
+
+
+def test_categories_ops():
+    spec = {"frames": [{"id": "t1"}, {"id": "t2", "tk_cat": "Data"}], "tk_categories": ["Openers"]}
+    assert toolkit.categories(spec) == ["Openers", "Data"]
+    s2 = toolkit.category_op(spec, "rename", "data", "Numbers")
+    assert s2["tk_categories"] == ["Openers", "Numbers"] and s2["frames"][1]["tk_cat"] == "Numbers"
+    s3 = toolkit.category_op(s2, "move", "t1", "Endings")
+    assert s3["frames"][0]["tk_cat"] == "Endings" and "Endings" in s3["tk_categories"]
+    s4 = toolkit.category_op(s3, "delete", "Numbers")
+    assert "tk_cat" not in s4["frames"][1] and "Numbers" not in s4["tk_categories"]
+
+
+def test_named_toolkits_and_categories_api(monkeypatch, tmp_path):
+    import db_store
+    monkeypatch.setattr(db_store, "SQLITE_PATH", tmp_path / "studio.db")
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    import app
+    from fastapi.testclient import TestClient
+    c = TestClient(app.app)
+    first = c.get("/api/toolkit", params={"theme": "zo-ipo-graphics"}).json()
+    r = c.post("/api/toolkit/new", json={"theme": "zo-ipo-graphics", "name": "IPO New", "categories": ["Openers", "Data"]})
+    assert r.status_code == 200, r.text
+    new = r.json()
+    assert new["name"] == "IPO New" and new["categories"] == ["Openers", "Data"] and new["pid"] != first["pid"]
+    assert [t["name"] for t in new["toolkits"]][1:] == ["IPO New"]
+    assert c.post("/api/toolkit/new", json={"theme": "zo-ipo-graphics", "name": "ipo new"}).status_code == 400
+    b = c.post("/api/toolkit/blank", json={"theme": "zo-ipo-graphics", "plate": "fss", "tk": new["pid"], "category": "Endings"}).json()
+    assert b["pid"] == new["pid"] and b["template"]["cat"] == "Endings"
+    v = c.get("/api/toolkit", params={"theme": "zo-ipo-graphics", "pid": new["pid"]}).json()
+    assert v["categories"] == ["Openers", "Data", "Endings"] and len(v["templates"]) == 1
+    assert c.get("/api/toolkit", params={"theme": "zo-ipo-graphics"}).json()["pid"] == first["pid"]   # the first toolkit stays the default
+    v2 = c.post("/api/toolkit/categories", json={"pid": new["pid"], "op": "rename", "name": "Endings", "to": "Closers"}).json()
+    assert v2["templates"][0]["cat"] == "Closers"
+    assert c.get("/api/toolkit", params={"theme": "zo-product-graphics", "pid": new["pid"]}).status_code == 404   # another kit's toolkit

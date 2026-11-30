@@ -38,7 +38,78 @@ def next_id(frames: list, prefix: str = "tk") -> str:
 
 def template_view(f: dict) -> dict:
     return {"fid": str(f.get("id")), "name": f.get("name") or f"Template {f.get('id')}", "tags": f.get("tk_tags") or [],
-            "mode": f.get("mode") or "fss"}
+            "mode": f.get("mode") or "fss", "cat": str(f.get("tk_cat") or "")}
+
+
+# ---------------------------------------------------------------- categories (a toolkit's own list, spec["tk_categories"])
+def clean_cat(name) -> str:
+    return re.sub(r"\s+", " ", str(name or "")).strip()[:40]
+
+
+def categories(spec: dict) -> list:
+    """The toolkit's categories in their order: the saved list, then any a template names that the list lacks."""
+    out = []
+    for c in list((spec or {}).get("tk_categories") or []) + [f.get("tk_cat") for f in (spec or {}).get("frames") or [] if isinstance(f, dict)]:
+        c = clean_cat(c)
+        if c and c.lower() not in {x.lower() for x in out}:
+            out.append(c)
+    return out
+
+
+def with_category(spec: dict, name: str) -> tuple[dict, str]:
+    """(spec with the category in its list, the category as stored: an existing one keeps its spelling)."""
+    name = clean_cat(name)
+    spec = dict(spec or {})
+    cats = categories(spec)
+    if not name:
+        spec["tk_categories"] = cats
+        return spec, ""
+    same = next((c for c in cats if c.lower() == name.lower()), None)
+    if same is None:
+        cats.append(name)
+        same = name
+    spec["tk_categories"] = cats
+    return spec, same
+
+
+def category_op(spec: dict, op: str, name: str, to: str = "") -> dict:
+    """add / rename (to) / delete a category; a deleted category's templates become uncategorised."""
+    spec = dict(spec or {})
+    frames = [dict(f) if isinstance(f, dict) else f for f in spec.get("frames") or []]
+    cats = categories(spec)
+    name, to = clean_cat(name), clean_cat(to)
+    low = name.lower()
+    if op == "add":
+        spec, _ = with_category(spec, name)
+        return spec
+    if op == "rename":
+        if not to:
+            raise ValueError("a category needs a name")
+        if to.lower() != low and any(c.lower() == to.lower() for c in cats):
+            raise ValueError(f"there is already a category called {to}")
+        cats = [to if c.lower() == low else c for c in cats]
+        for f in frames:
+            if isinstance(f, dict) and clean_cat(f.get("tk_cat")).lower() == low:
+                f["tk_cat"] = to
+    elif op == "delete":
+        cats = [c for c in cats if c.lower() != low]
+        for f in frames:
+            if isinstance(f, dict) and clean_cat(f.get("tk_cat")).lower() == low:
+                f.pop("tk_cat", None)
+    elif op == "move":          # name = a template id, to = its category ("" = none)
+        spec["frames"] = frames
+        spec, cat = with_category(spec, to)
+        for f in spec["frames"]:
+            if isinstance(f, dict) and str(f.get("id")) == name:
+                if cat:
+                    f["tk_cat"] = cat
+                else:
+                    f.pop("tk_cat", None)
+        return spec
+    else:
+        raise ValueError("unknown category change")
+    spec["frames"], spec["tk_categories"] = frames, cats
+    return spec
 
 
 # ---------------------------------------------------------------- making templates
