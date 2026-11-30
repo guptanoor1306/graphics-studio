@@ -122,3 +122,30 @@ def test_named_toolkits_and_categories_api(monkeypatch, tmp_path):
     v2 = c.post("/api/toolkit/categories", json={"pid": new["pid"], "op": "rename", "name": "Endings", "to": "Closers"}).json()
     assert v2["templates"][0]["cat"] == "Closers"
     assert c.get("/api/toolkit", params={"theme": "zo-product-graphics", "pid": new["pid"]}).status_code == 404   # another kit's toolkit
+
+
+def test_toolkit_export_import_carries_templates_and_pictures(monkeypatch, tmp_path):
+    import db_store, asset_gen, io, json as _j
+    monkeypatch.setattr(db_store, "SQLITE_PATH", tmp_path / "studio.db")
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    import app
+    from fastapi.testclient import TestClient
+    c = TestClient(app.app)
+    tk = c.post("/api/toolkit/new", json={"theme": "zo-ipo-graphics", "name": "IPO Move", "categories": ["Data"]}).json()
+    rel = asset_gen.store("zo-ipo-graphics", "toolkit move test pic", b"\x89PNG\r\n\x1a\nfake", "png", "test")
+    proj = app.load(tk["pid"]); spec = proj["spec"]
+    spec["frames"] = [{"id": "t1", "name": "Pic", "tk_cat": "Data", "mode": "fss", "html": f"<img src='../assets/{rel}'>"}]
+    app.save(tk["pid"], "t", "x", spec=spec)
+    out = c.get("/api/toolkit/export").json()
+    one = next(t for t in out["toolkits"] if t["name"] == "IPO Move")
+    assert rel in one["assets"] and one["spec"]["frames"][0]["tk_cat"] == "Data"
+    # on "another server": a fresh database
+    monkeypatch.setattr(db_store, "SQLITE_PATH", tmp_path / "prod.db")
+    r = c.post("/api/toolkit/import", files={"file": ("toolkits.json", _j.dumps(out).encode(), "application/json")})
+    assert r.status_code == 200, r.text
+    got = [x for x in r.json()["imported"] if x["name"] == "IPO Move"][0]
+    assert got["templates"] == 1
+    p2 = app.load(got["pid"])
+    assert p2["look"].get("toolkit") and p2["spec"]["tk_categories"] == ["Data"]
+    html = p2["spec"]["frames"][0]["html"]
+    assert "../assets/gen/" in html

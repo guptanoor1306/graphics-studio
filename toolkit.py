@@ -12,7 +12,7 @@ import json
 import re
 
 THEMES_WITH_TOOLKIT = ("zo-product-graphics", "zo-ipo-graphics")
-NAME = {"zo-product-graphics": "Toolkit · ZO Product", "zo-ipo-graphics": "Toolkit · ZO IPO"}
+NAME = {"zo-product-graphics": "Product", "zo-ipo-graphics": "IPO"}   # (older ones are called "Toolkit · ZO Product"; the page shows them without the prefix)
 
 
 def enabled(theme: str) -> bool:

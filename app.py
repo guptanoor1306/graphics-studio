@@ -5,7 +5,7 @@ Run:  copy .env.example to .env, set ANTHROPIC_API_KEY, then uvicorn app:app --h
 A theme = a folder in themes/ (the skill kit: SKILL.md, references/spec_format.md, templates/, assets/, scripts/build.py).
 Add a channel by dropping in another kit folder; nothing else changes.
 """
-import importlib.util, inspect, json, os, pathlib, re, sys, tempfile, threading, time, uuid, asyncio
+import base64, hashlib, importlib.util, inspect, json, os, pathlib, re, sys, tempfile, threading, time, uuid, asyncio
 from urllib.parse import quote
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Request
@@ -1091,6 +1091,90 @@ async def toolkit_categories(req: Request):
         raise HTTPException(400, str(e))
     await _db_call(save, tk["id"], who(req), f"category {b.get('op')}", spec=spec)
     return _tk_view(await _db_call(load, tk["id"]), tk["theme"])
+
+
+# ---- moving toolkits between servers (staging → production): one JSON file with the templates and their pictures ----
+_TK_ASSET = re.compile(r"(?<![\w.-])((?:gen|uploads|plates)/[A-Za-z0-9._ -]+\.(?:png|jpe?g|webp|svg|gif))")
+
+
+def _tk_bundle(tk: dict) -> dict:
+    theme = tk["theme"]
+    spec, look = tk.get("spec") or {"frames": []}, tk.get("look") if isinstance(tk.get("look"), dict) else {}
+    keep = {k: look[k] for k in ("presenter", "plate", "anchor") if k in look}
+    text = json.dumps([spec, keep], ensure_ascii=False)
+    assets = {}
+    for rel in sorted(set(_TK_ASSET.findall(text))):
+        path = THEMES / theme / "assets" / rel
+        if not path.is_file() and rel.startswith("gen/"):
+            asset_gen.restore_one(theme, rel.split("/", 1)[1])      # a stored picture not on disk after a deploy
+        if path.is_file():
+            assets[rel] = base64.b64encode(path.read_bytes()).decode()
+    return {"name": tk.get("name"), "theme": theme, "spec": spec, "look": keep, "assets": assets}
+
+
+def _tk_restore(b: dict, user: str) -> dict:
+    """A toolkit from an exported file: its pictures are kept like the kit's own (database + disk), so a deploy keeps
+    them; it fills the kit's toolkit of the same name when that one is empty, else comes in as a new toolkit."""
+    theme = str(b.get("theme") or "")
+    if not toolkit.enabled(theme):
+        raise HTTPException(400, f"this server has no toolkit for {theme or 'that kit'}")
+    text = json.dumps([b.get("spec") or {"frames": []}, b.get("look") or {}], ensure_ascii=False)
+    for rel, data in (b.get("assets") or {}).items():
+        if not _TK_ASSET.fullmatch(rel):
+            continue
+        raw = base64.b64decode(data)
+        ext = rel.rsplit(".", 1)[-1].lower().replace("jpeg", "jpg")
+        new = asset_gen.store(theme, f"toolkit import {rel} {hashlib.sha1(raw).hexdigest()[:12]}", raw, ext, "toolkit-import")
+        text = re.sub(r"(?<![\w.-])" + re.escape(rel), lambda m, n=new: n, text)
+    spec, keep = json.loads(text)
+    if not isinstance(spec, dict) or not isinstance(spec.get("frames"), list):
+        raise HTTPException(400, "that file is not an exported toolkit")
+    name = re.sub(r"\s+", " ", str(b.get("name") or "Toolkit")).strip()[:60] or "Toolkit"
+    have = _toolkit_projects(theme)
+    same = next((t for t in have if t["name"].lower() == name.lower()), None)
+    if same and not ((load(same["pid"]).get("spec") or {}).get("frames")):
+        pid = same["pid"]
+    else:
+        if same:
+            n = 2
+            while any(t["name"].lower() == f"{name} ({n})".lower() for t in have):
+                n += 1
+            name = f"{name} ({n})"
+        if not have:
+            _toolkit_project(theme)                        # the kit's first toolkit stays the first
+        pid = insert_project(name, theme, "", json.dumps({**_DEFAULT_LOOK, "toolkit": True}), user, time.time())
+    tk = load(pid)
+    look = {**(tk.get("look") or {}), **(keep if isinstance(keep, dict) else {}), "toolkit": True}
+    save(pid, user, "toolkit imported", spec=spec, look=look)
+    return {"pid": pid, "name": load(pid)["name"], "theme": theme, "templates": len(spec["frames"])}
+
+
+@app.get("/api/toolkit/export")
+async def toolkit_export(theme: str = "", pid: str = ""):
+    """One toolkit (theme + pid), or every toolkit of every kit (nothing given), as a file to import on another server."""
+    if theme:
+        _need_toolkit(theme)
+        tks = [await _db_call(_toolkit_project, theme, pid or None)]
+    else:
+        tks = [await _db_call(load, t["pid"]) for th in toolkit.THEMES_WITH_TOOLKIT for t in await _db_call(_toolkit_projects, th)]
+    out = {"graphics_studio_toolkits": 1, "exported": time.time(), "toolkits": [await asyncio.to_thread(_tk_bundle, t) for t in tks]}
+    fn = "toolkits.json" if not theme else re.sub(r"[^A-Za-z0-9_-]+", "_", tks[0].get("name") or "toolkit") + ".json"
+    return Response(json.dumps(out, ensure_ascii=False), media_type="application/json", headers={"Content-Disposition": f'attachment; filename="{fn}"'})
+
+
+@app.post("/api/toolkit/import")
+async def toolkit_import(req: Request, file: UploadFile = File(...)):
+    try:
+        b = json.loads((await file.read()).decode("utf-8"))
+    except Exception:
+        raise HTTPException(400, "that file could not be read (an exported toolkits .json)")
+    if not isinstance(b, dict) or not isinstance(b.get("toolkits"), list):
+        raise HTTPException(400, "that file is not an exported toolkit")
+    done = []
+    for t in b["toolkits"]:
+        if isinstance(t, dict):
+            done.append(await asyncio.to_thread(_tk_restore, t, who(req)))
+    return {"imported": done}
 
 
 def _tk_add(tk: dict, t: dict, category: str) -> dict:

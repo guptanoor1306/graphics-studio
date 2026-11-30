@@ -521,9 +521,9 @@ function chOfP() { return chOfTheme(P?.theme) || CH[0]; }
 const gsSteps = () => inProject() && QS.get('bar') === 'gs';   // LA Studio v2.18+ hides its own steps on this step and asks for ours
 function topLeftHTML() {
   if (gsSteps()) return projectSteps();
-  if (inProject()) return `<div class="nx-crumb"><span class="nx-title" data-title data-tip="Click to rename">${E(P.name)}</span></div>`;
+  if (inProject()) return `<div class="nx-crumb"><span class="nx-title" data-title data-tip="Click to rename">${E(P.look?.toolkit ? tkName(P.name) : P.name)}</span></div>`;
   const c = chOfP();
-  return `<div class="nx-crumb"><button data-home>Graphics</button>${I('chev')}<button data-chn class="nx-crch" style="display:inline-flex;align-items:center;gap:6px"><span class="nx-mark">${LOGO[c.id]}</span>${c.name}</button>${I('chev')}<span class="nx-title" data-title data-tip="Click to rename">${E(P.name)}</span></div>`;
+  return `<div class="nx-crumb"><button data-home>Graphics</button>${I('chev')}<button data-chn class="nx-crch" style="display:inline-flex;align-items:center;gap:6px"><span class="nx-mark">${LOGO[c.id]}</span>${c.name}</button>${I('chev')}<span class="nx-title" data-title data-tip="Click to rename">${E(P.look?.toolkit ? tkName(P.name) : P.name)}</span></div>`;
 }
 /* the project's steps, as LA Studio sends them (?steps=graphics,animate,video); an older LA Studio sends none: its four */
 const STEP_NAMES = { graphics: 'Graphics', psd: 'Layers', animate: 'Animate', video: 'Edit on video' };
@@ -2462,24 +2462,39 @@ async function tkLoad(theme, force, pid) {
 async function openToolkit(theme, pid) {
   try { const t = await tkLoad(theme, true, pid); S.picked.clear(); await openVideo(t.pid); } catch (e) { toast(e.message || String(e), { err: true }); }
 }
-/* the Toolkit button: every toolkit of the channel's kits (a kit can have several, e.g. "IPO New"), and New toolkit */
+/* the Toolkit button: every toolkit of the channel's kits (Product, IPO, IPO New…) and one + New at the end */
+const tkName = n => String(n || '').replace(/^\s*toolkit\s*[·:-]\s*/i, '').replace(/^ZO\s+/i, '').trim() || 'Untitled';
+const tkKitName = k => tkName(kitName(k));
 async function toolkitMenu(btn, kits) {
   const lists = await Promise.all(kits.map(k => api(`/api/toolkit?theme=${encodeURIComponent(k)}`).then(r => ({ k, tks: r.toolkits || [] })).catch(() => ({ k, tks: [] }))));
   const items = [];
-  lists.forEach(({ k, tks }, i) => { if (i) items.push('-'); if (kits.length > 1) items.push({ head: kitName(k) });
-    tks.forEach(t => items.push({ label: t.name, icon: 'frames', run: () => openToolkit(k, t.pid) }));
-    items.push({ label: kits.length > 1 ? `New ${kitName(k)} toolkit…` : 'New toolkit…', icon: 'plus', run: () => newToolkitWin(k) }); });
+  lists.forEach(({ k, tks }) => tks.forEach(t => items.push({ label: tkName(t.name), icon: 'frames', run: () => openToolkit(k, t.pid) })));
+  items.push('-', { label: 'New…', icon: 'plus', run: () => newToolkitWin(kits) });
+  items.push('-', { label: 'Export all (to move to another server)', icon: 'download', run: () => { location.href = '/api/toolkit/export'; } },
+    { label: 'Import from a file…', icon: 'upload', run: importToolkits });
   menu(btn, items);
 }
-function newToolkitWin(theme) {
-  win({ title: 'New toolkit', sub: `On the ${kitName(theme)} look: its own templates and categories, next to the toolkits you have.`,
-    body: `<label class="nx-fl">Name<input id="nxTkNm" placeholder="e.g. IPO New"></label><label class="nx-fl">Categories <span class="nx-dim">(optional, comma-separated; you can add more later)</span><input id="nxTkCats" placeholder="e.g. Openers, Data, Comparisons, Endings"></label>`,
-    ok: 'Make toolkit', onOk: async m => {
-      const name = m.querySelector('#nxTkNm').value.trim(); if (!name) { toast('Give the toolkit a name', { err: true }); return false; }
-      const categories = m.querySelector('#nxTkCats').value.split(',').map(x => x.trim()).filter(Boolean);
+function newToolkitWin(kits) {
+  kits = [].concat(kits);
+  win({ title: 'New', sub: 'Its own templates and categories, on the look of the theme you pick.',
+    body: `<label class="nx-fl">Name<input id="nxTkNm" placeholder="e.g. IPO New"></label>`
+      + `<label class="nx-fl">Theme<select id="nxTkTh">${kits.map(k => `<option value="${E(k)}">${E(tkKitName(k))}</option>`).join('')}</select></label>`
+      + `<label class="nx-fl">Categories <span class="nx-dim">(optional, comma-separated; you can add more later)</span><input id="nxTkCats" placeholder="e.g. Openers, Data, Comparisons, Endings"></label>`,
+    ok: 'Create', onOk: async m => {
+      const name = m.querySelector('#nxTkNm').value.trim(); if (!name) { toast('Give it a name', { err: true }); return false; }
+      const theme = m.querySelector('#nxTkTh').value, categories = m.querySelector('#nxTkCats').value.split(',').map(x => x.trim()).filter(Boolean);
       const r = await api('/api/toolkit/new', { method: 'POST', body: JSON.stringify({ theme, name, categories }) });
-      TK = null; toast(`Toolkit “${name}” made`); await openToolkit(theme, r.pid);
+      TK = null; toast(`“${name}” created`); await openToolkit(theme, r.pid);
     } });
+  setTimeout(() => { const n = q1('#nxTkNm'), th = q1('#nxTkTh'); if (n && th) n.addEventListener('input', () => { const v = n.value.toLowerCase(); const hit = kits.find(k => v.includes(tkKitName(k).toLowerCase())); if (hit) th.value = hit; }); }, 40);   // "IPO New" picks the IPO theme
+}
+async function importToolkits() {
+  const f = (await pickFiles('.json,application/json', false))[0]; if (!f) return;
+  const fd = new FormData(); fd.append('file', f);
+  try { const r = await fetch('/api/toolkit/import', { method: 'POST', body: fd }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.detail || 'That file could not be imported');
+    TK = null; const got = j.imported || [];
+    toast(got.length ? `Imported ${got.map(t => `${tkName(t.name)} (${t.templates})`).join(', ')}` : 'Nothing to import in that file'); }
+  catch (e) { toast(e.message || String(e), { err: true }); }
 }
 /* a category picker: the toolkit's categories, or a new one */
 function catField(cats, cur = '', id = 'nxTkCat') {
@@ -2611,7 +2626,7 @@ async function tkPicker(pre) {
   let cat = '';      // a category picked above the templates ('' = all)
   const drawT = () => {      // the toolkit (when the kit has several) and its categories, then its templates
     const ts = T.templates.filter(t => !cat || (cat === '-' ? !t.cat : t.cat === cat)), unc = T.templates.some(t => !t.cat) && T.categories.length;
-    el.querySelector('#nxTkHead').innerHTML = (T.toolkits.length > 1 ? `<select class="nx-tkwhich" data-tkwhich>${T.toolkits.map(t => `<option value="${t.pid}"${t.pid === T.pid ? ' selected' : ''}>${E(t.name)}</option>`).join('')}</select>` : '')
+    el.querySelector('#nxTkHead').innerHTML = (T.toolkits.length > 1 ? `<select class="nx-tkwhich" data-tkwhich>${T.toolkits.map(t => `<option value="${t.pid}"${t.pid === T.pid ? ' selected' : ''}>${E(tkName(t.name))}</option>`).join('')}</select>` : '')
       + (T.categories.length ? `<div class="nx-tkcats sm">${[['', 'All'], ...T.categories.map(c => [c, c]), ...(unc ? [['-', 'No category']] : [])].map(([k, n]) => `<button type="button" class="nx-tkcat${cat === k ? ' on' : ''}" data-cat="${E(k)}">${E(n)}</button>`).join('')}</div>` : '');
     el.querySelector('.nx-tkts').innerHTML = ts.length ? ts.map(t => `<button type="button" class="nx-tkt${tpl === t.fid ? ' on' : ''}" data-t="${E(t.fid)}"><img loading="lazy" alt="" src="${thumbUrl(T.pid, t.fid, T.v, 320)}"><span>${E(t.name)}</span></button>`).join('') : `<p class="nx-dim">No templates ${T.templates.length ? 'in this category' : 'in this toolkit yet'}.</p>`;
   };
@@ -2660,12 +2675,12 @@ async function saveToToolkit() {
   const many = T.toolkits.length > 1;
   const w = win({ title: 'Save to toolkit', sub: `A copy of this frame becomes a template every ${E(kitName(P.theme))} video can use.`,
     body: `<label class="nx-fl">Template name<input id="nxTkName" value="${E(f.name || '')}" placeholder="e.g. Anchor right · heading + 3 points"></label>`
-      + (many ? `<label class="nx-fl">Toolkit<select id="nxTkWhich">${T.toolkits.map(t => `<option value="${t.pid}"${t.pid === T.pid ? ' selected' : ''}>${E(t.name)}</option>`).join('')}</select></label>` : '')
+      + (many ? `<label class="nx-fl">Toolkit<select id="nxTkWhich">${T.toolkits.map(t => `<option value="${t.pid}"${t.pid === T.pid ? ' selected' : ''}>${E(tkName(t.name))}</option>`).join('')}</select></label>` : '')
       + `<div id="nxTkCatBox">${catField(T.categories)}</div>`, ok: 'Save to toolkit',
     onOk: async m => { const name = m.querySelector('#nxTkName').value.trim(), tk = many ? +m.querySelector('#nxTkWhich').value : T.pid, category = getCat();
       await api('/api/toolkit/save', { method: 'POST', body: JSON.stringify({ pid: P.id, fid: f.id, name, tk, category }) });
       (S.tkPid = S.tkPid || {})[P.theme] = tk; TK = null;
-      toast(`Saved to ${many ? T.toolkits.find(t => t.pid === tk)?.name || 'the toolkit' : 'the toolkit'}${category ? ` · ${category}` : ''}`); } });
+      toast(`Saved to ${tkName(T.toolkits.find(t => t.pid === tk)?.name || T.name)}${category ? ` · ${category}` : ''}`); } });
   let getCat = catFieldWire(w.el);
   if (many) w.el.querySelector('#nxTkWhich').onchange = async e => { try { const t2 = await tkLoad(P.theme, true, e.target.value); w.el.querySelector('#nxTkCatBox').innerHTML = catField(t2.categories); getCat = catFieldWire(w.el); } catch (_) {} };
 }
