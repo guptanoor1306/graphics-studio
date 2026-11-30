@@ -77,8 +77,11 @@ def category_op(spec: dict, op: str, name: str, to: str = "") -> dict:
     spec = dict(spec or {})
     frames = [dict(f) if isinstance(f, dict) else f for f in spec.get("frames") or []]
     cats = categories(spec)
+    raw_name = str(name or "")
     name, to = clean_cat(name), clean_cat(to)
     low = name.lower()
+    if op == "move":
+        name = raw_name
     if op == "add":
         spec, _ = with_category(spec, name)
         return spec
@@ -96,11 +99,12 @@ def category_op(spec: dict, op: str, name: str, to: str = "") -> dict:
         for f in frames:
             if isinstance(f, dict) and clean_cat(f.get("tk_cat")).lower() == low:
                 f.pop("tk_cat", None)
-    elif op == "move":          # name = a template id, to = its category ("" = none)
+    elif op == "move":          # name = a template id (or several, comma-separated), to = their category ("" = none)
+        ids = {x.strip() for x in str(name).split(",") if x.strip()}
         spec["frames"] = frames
         spec, cat = with_category(spec, to)
         for f in spec["frames"]:
-            if isinstance(f, dict) and str(f.get("id")) == name:
+            if isinstance(f, dict) and str(f.get("id")) in ids:
                 if cat:
                     f["tk_cat"] = cat
                 else:
@@ -521,3 +525,11 @@ def _text_html(l, sx, sy, raw_name):
         css += f";letter-spacing:{first['tr']:.3f}em"
     name = f"Text: {raw_name or text.strip()[:40]}"[:60]
     return f"<div class='abs' data-name='{name}' style='{css}'>{html_text}</div>", (l.bbox[0] + l.bbox[2]) / 2 * sx
+
+
+def picture_template(theme: str, name: str, raw: bytes, tk_frames: list, canvas) -> dict:
+    """A template from a picture (PNG / JPG): the picture over the whole frame, as one layer to build on."""
+    import importer
+    fr = importer.picture_frame(theme, name, raw, canvas)
+    return {"id": next_id(tk_frames, "t"), "name": re.sub(r"\.[^.]+$", "", name)[:80] or f"Template {len(tk_frames) + 1}",
+            "mode": "fss", "page": fr["page"]}
