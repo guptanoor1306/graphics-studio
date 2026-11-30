@@ -255,8 +255,35 @@ function videosBlock(vs, { showKit, showCh, emptyHTML }) {
   return (S.mode === 'table' ? tableHTML(vs, showKit) : `<div class="nx-cards">${vs.map(v => cardHTML(v, showKit, showCh)).join('')}</div>`) + selbar(vs);
 }
 
+/* frames being made for a video - by this person or anyone else (the page asks the server): the card says "Making",
+   opening the video shows the frames being made (never Generate again), and both update by themselves when it is done */
+let _listPollT = 0;
+function pollListWhileMaking() {
+  clearTimeout(_listPollT);   // every 5 s while something is being made, else every 15 s (someone else may start one)
+  _listPollT = setTimeout(async () => { if (P || document.hidden) return pollListWhileMaking(); const was = JSON.stringify((S.list || []).map(v => [v.id, v.making, v.frames]));
+    await loadList(); if (P) return; if (JSON.stringify((S.list || []).map(v => [v.id, v.making, v.frames])) !== was) renderList(); else pollListWhileMaking(); }, (S.list || []).some(v => v.making) ? 5000 : 15000);
+}
+async function watchRemote(pid, m) {
+  if (genFor(pid) || !P || P.id !== pid) return;
+  const tok = S.gen = { pid, kind: m && m.kind === 'pdf' ? 'pdf' : 'script', n0: studioFrames().length, count: Math.max(3, estFrames() || 6), msg: (m && m.msg) || 'Making the frames…', remote: true };
+  if (tok.kind === 'script') { selectedFrameId = null; S.phSel = 0; }
+  render();
+  while (S.gen === tok) {
+    await new Promise(r => setTimeout(r, 3000));
+    if (S.gen !== tok) return;
+    if (!P || P.id !== pid) { S.gen = null; return; }   // left the video: its card keeps saying Making (from the server)
+    let s = null; try { s = await _api0(`/api/projects/${pid}/progress`); } catch (_) { continue; }
+    if (s && s.state === 'running') { tok.msg = s.msg || tok.msg; tok.written = s.written || 0; if (!editModeOpen) { updateDock(); const gm = q1('#nxGenMsg'); if (gm) gm.textContent = tok.msg; } continue; }
+    S.gen = null;
+    try { const np = await api(`/api/projects/${pid}?_=${Date.now()}`); if (P && P.id === pid) { P = np; P.look = normLook(P.look); frameVer = {}; frameHistInit(); selectedFrameId = studioFrames()[0]?.id || null; S.phSel = null; } } catch (_) {}
+    if (P && P.id === pid && !editModeOpen) { render(); toast(studioFrames().length ? `The frames are ready (${studioFrames().length})` : 'Making the frames stopped'); }
+    loadList(); return;
+  }
+}
+const busyErr = e => /already being made/i.test(String(e && e.message || e));
 function renderList() {
   if (P) return;
+  pollListWhileMaking();
   shell();
   document.body.classList.remove('reel');
   syncShellNav?.();
@@ -719,6 +746,7 @@ function render2() {
   if (editModeOpen) return;
   document.body.classList.toggle('reel', isReelTheme(P.theme));
   if (isTkProject()) return toolkitView();
+  if (P.making && !genFor(P.id)) { const m = P.making; delete P.making; setTimeout(() => watchRemote(P.id, m), 0); }   // someone is making this video's frames
   const hasFrames = studioFrames().length > 0;
   if (!hasFrames && !genFor(P.id)) return sourcesView();
   framesView();
@@ -922,7 +950,7 @@ async function genScript(again = false) {
     loadList();
     if (r.background) { if (P?.id === pid) watchBackground(); toast('The storyboard is written. Frames finish one by one.'); }
     else toast(`All ${(r.spec?.frames || []).length} frames are generated`);
-  } catch (e) { if (tok.stopped) return; S.gen = null; if (P?.id === pid) render(); toast(e.message || String(e), { err: true }); }
+  } catch (e) { if (tok.stopped) return; S.gen = null; if (busyErr(e) && P?.id === pid) return watchRemote(pid); if (P?.id === pid) render(); toast(e.message || String(e), { err: true }); }
 }
 async function genPdf(all) {
   const pid = P.id;
@@ -934,7 +962,7 @@ async function genPdf(all) {
     pollGen(pid);
     try {
       last = await api(`/api/projects/${pid}/storyboard-pdf/batch`, { method: 'POST', body: JSON.stringify({ script: P?.id === pid ? (P.script || '') : '', look: lookPayload('pdf'), notes: P?.id === pid ? tkPdfNote() : '', batch_size: 10, finish_all: false }) });
-    } catch (e) { if (tok.stopped) return; S.gen = null; if (P?.id === pid) render(); toast(e.message || String(e), { err: true }); loadList(); return; }
+    } catch (e) { if (tok.stopped) return; S.gen = null; if (busyErr(e) && P?.id === pid) return watchRemote(pid, { kind: 'pdf' }); if (P?.id === pid) render(); toast(e.message || String(e), { err: true }); loadList(); return; }
     if (tok.stopped || last.stopped) return;
     const added = last.frames_added || 0; total += added;
     S.gen = null;
