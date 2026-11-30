@@ -990,7 +990,13 @@ def export_frame_html(pid: int, fid: str):
     pages = _export_pages(p, {fid}, layers=True)
     if not pages:
         raise HTTPException(404, "frame not found or not a graphic")
-    key = hashlib.sha1((p["theme"] + _kit_sig(p["theme"]) + _plate_sig(p["theme"], pid) + pages[0][1]).encode("utf-8", "replace")).hexdigest()[:24]
+    fr = next((x for x in (p.get("spec") or {}).get("frames") or [] if str(x.get("id")) == fid), {})
+    tag = _psd_names_tag(fr)
+    if tag:   # the names / decoration group Edit layers shows: the exporter puts them on the layers
+        h = pages[0][1]
+        h = h.replace("</body>", tag + "</body>", 1) if "</body>" in h else h + tag
+        pages[0] = (pages[0][0], h, *pages[0][2:])
+    key = hashlib.sha1((getattr(exporter, "EXPORT_V", "") + p["theme"] + _kit_sig(p["theme"]) + _plate_sig(p["theme"], pid) + pages[0][1]).encode("utf-8", "replace")).hexdigest()[:24]
     path = _THUMB_DIR / f"x_{pid}_{key}.html"   # the same frame sent again (Send to Animate, Open in Photoshop): not rendered twice
     if path.exists():
         return HTMLResponse(path.read_text("utf-8"))
@@ -2551,6 +2557,42 @@ async def frame_detach(pid: int, fid: str, req: Request):
     spec["frames"][i] = new
     await _db_call(save, pid, who(req), f"{fid}: layers made editable", spec=spec)
     return new
+
+
+@app.post("/api/projects/{pid}/frames/{fid}/psd-names")
+async def frame_psd_names(pid: int, fid: str, req: Request):
+    """The layer names Edit layers shows ({mf path or "#spec idx": name}) and the kit decorations it shows as one group:
+    kept on the frame so the PSD LA Studio makes has the same layers, by the same names, in the same groups."""
+    body = await req.json()
+    names, deco = body.get("names"), body.get("deco")
+    names = {str(k)[:200]: str(v)[:80] for k, v in names.items() if str(v).strip()} if isinstance(names, dict) else {}
+    deco = [str(x)[:200] for x in deco][:500] if isinstance(deco, list) else []
+    if len(names) > 2000:
+        raise HTTPException(400, "too many layers")
+    p = await _db_call(load, pid)
+    spec = p.get("spec") or {}
+    f = next((x for x in spec.get("frames") or [] if str(x.get("id")) == fid), None)
+    if f is None:
+        raise HTTPException(404, "frame not found")
+    if (f.get("psd_names") or {}) == names and (f.get("psd_deco") or []) == deco:
+        return {"ok": True}
+    for k, v in (("psd_names", names), ("psd_deco", deco)):
+        if v:
+            f[k] = v
+        else:
+            f.pop(k, None)
+    await _db_call(save, pid, who(req), f"{fid}: layer names", spec=spec)
+    return {"ok": True}
+
+
+def _psd_names_tag(f: dict) -> str:
+    """The frame's layer names and decoration group, for the export render to put on the layers (data-psd-name /
+    data-psd-group="Decorations"). Read and removed by the exporter; '' when there are none."""
+    names, deco = f.get("psd_names"), f.get("psd_deco")
+    if not names and not deco:
+        return ""
+    data = json.dumps({"names": names or {}, "deco": deco or []}).replace("<", "\\u003c")
+    return f'<script type="application/json" id="psd-names">{data}</script>'
 
 
 @app.post("/api/projects/{pid}/frames/{fid}/undetach")

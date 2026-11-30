@@ -535,8 +535,8 @@ function projectSteps(empty) {
 }
 /* Import graphics (a project inside LA Studio): pictures, a folder, HTML or a zip, picked in LA Studio; each becomes a PSD for Animate */
 const laImported = () => Math.max(0, +(QS.get('imported') || 0));   // graphics imported in LA Studio (not made here): a way back to them
-const laImportBtn = () => (gsSteps() && QS.get('steps') && laImported() ? `<button class="nx-btn ghost" data-lapsd data-tip="Graphics imported earlier in LA Studio's Layers, as PSDs" class="tip-l">${I('layers')}Earlier imports (${laImported()})</button>` : '')
-  + (typeof P !== 'undefined' && P ? `<button class="nx-btn ghost" data-laimport data-tip="Graphics you already have (Claude HTML, a ZIP of them, PNG / JPG, layered PSD): each becomes a frame here, edited like the others" class="tip-l">${I('upload')}Import graphics</button>` : '');
+const laImportBtn = () => (gsSteps() && QS.get('steps') && laImported() ? `<button class="nx-btn ghost nx-icb" data-lapsd data-hcard="earlier" aria-label="Earlier imports (${laImported()})">${I('layers')}<span class="nx-icn">${laImported()}</span></button>` : '')
+  + (typeof P !== 'undefined' && P ? `<button class="nx-btn ghost nx-icb" data-laimport data-hcard="import" aria-label="Import graphics">${I('upload')}</button>` : '');
 /* Import graphics: the files become frames of this video (after the last one), shown and edited here like the
    generated ones; marked Imported. Also by dropping files on the frames. */
 /* the Import graphics window, as LA Studio's Add graphics: Graphics (pictures / PSDs, and the source file each was made from)
@@ -547,6 +547,32 @@ function pickFiles(accept, multi = true, dir = false) {
   return new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.multiple = multi; if (accept) i.accept = accept; if (dir) i.webkitdirectory = true;
     i.onchange = () => res([...i.files]); i.addEventListener('cancel', () => res([])); i.click(); });
 }
+/* hover cards for the icon-only buttons of the bar: what each does, with a small picture of it */
+const HCARD = {
+  import: () => ({ t: 'Import graphics', d: 'Graphics you already have become frames here, edited like the generated ones.', pic: `<div class="hc-flow"><span class="hc-file">HTML</span><span class="hc-file">ZIP</span><span class="hc-file">PNG</span><span class="hc-file">PSD</span><i>${I('chev')}</i><span class="hc-frame">${I('frame')}<b>Imported</b></span></div>`, foot: 'Drop files on the frames to import them too.' }),
+  export: () => ({ t: 'Export all', d: `Every frame as a picture and its HTML, in one zip${P?.name ? ` (“${E(P.name)}”)` : ''}.`, pic: `<div class="hc-flow"><span class="hc-frame">${I('frames')}<b>${studioFrames().length} frames</b></span><i>${I('chev')}</i><span class="hc-file big">${I('download')}.zip</span></div>`, foot: 'The arrow next to it: this frame only, the storyboard sheet, or layered files.' }),
+  earlier: () => ({ t: `Earlier imports (${laImported()})`, d: "Graphics imported before, in LA Studio's Layers, as PSDs. They open in Layers.", pic: '', foot: '' }),
+};
+(() => {
+  let card = null, at = null, tmr = 0;
+  const hide = () => { clearTimeout(tmr); card?.remove(); card = null; at = null; };
+  document.addEventListener('mouseover', e => {
+    const b = e.target.closest && e.target.closest('[data-hcard]'); if (b === at) return; hide(); if (!b || !HCARD[b.dataset.hcard]) return;
+    at = b; tmr = setTimeout(() => { if (at !== b || !b.isConnected) return; const c = HCARD[b.dataset.hcard]();
+      card = document.createElement('div'); card.className = 'nx-hcard'; card.setAttribute('role', 'tooltip');
+      card.innerHTML = `<b>${c.t}</b><p>${c.d}</p>${c.pic || ''}${c.foot ? `<small>${c.foot}</small>` : ''}`; document.body.appendChild(card);
+      const r = b.getBoundingClientRect(), w = card.offsetWidth; card.style.left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8)) + 'px'; card.style.top = (r.bottom + 8) + 'px'; }, 250);
+  });
+  document.addEventListener('mousedown', hide, true); addEventListener('scroll', hide, true);
+})();
+/* the steps sit in the middle of the bar unless that would run into its buttons: then at its left */
+function fitSteps() {
+  const st = q1('.nx-top > .nx-steps'); if (!st) return; st.classList.remove('flow');
+  const sp = st.parentElement.querySelector(':scope > .nx-sp'), next = sp && sp.nextElementSibling; if (!next) return;
+  const right = [...st.parentElement.children].filter(x => x !== st && x !== sp && x.getBoundingClientRect().left > st.getBoundingClientRect().left - 4).reduce((m, x) => Math.min(m, x.getBoundingClientRect().left), Infinity);
+  if (st.getBoundingClientRect().right + 16 > right) st.classList.add('flow');
+}
+addEventListener('resize', () => requestAnimationFrame(fitSteps));
 function laImport(start) {
   let tab = 'g', pics = [], srcs = [], pack = null; const urls = new Map();
   const isPic = f => /\.(png|jpe?g|webp)$/i.test(f.name), isPsd = f => /\.psd$/i.test(f.name);
@@ -653,6 +679,7 @@ async function importFiles(files) {
 const toAnimate = () => !!QS.get('steps') && !laSteps().includes('psd');   // LA Studio with three steps: frames go to Animate; an older one: Make Layers
 const SEND = () => toAnimate() ? 'Send to Animate' : 'Make Layers';
 function bindTop(m) {
+  requestAnimationFrame(fitSteps);
   m.querySelector('[data-laimport]')?.addEventListener('click', () => laImport());
   m.querySelectorAll('[data-lapsd]').forEach(b => b.addEventListener('click', () => laPost('stage', { stage: 'psd' }).catch(() => {})));
   m.querySelector('[data-home]')?.addEventListener('click', goHomeNx);
@@ -1046,7 +1073,7 @@ function editTip() {
   return c === 'zo' ? 'Edit the components of each layer (compare, chart, positions…)' : c === 'zero1' ? 'Move or resize the character, props and text, or describe a change for the whole frame' : 'Change layers, apply prompts, or switch presenter / full-screen layout';
 }
 function exportSplit() {
-  return `<div class="nx-split"><button class="nx-btn ghost" data-expall>${I('download')}Export all</button><button class="nx-btn ghost car" data-expmenu aria-label="Export options" data-tip="Export options">${I('down')}</button></div>`;
+  return `<div class="nx-split"><button class="nx-btn ghost nx-icb" data-expall data-hcard="export" aria-label="Export all">${I('download')}</button><button class="nx-btn ghost car" data-expmenu aria-label="Export options" data-tip="More ways to export">${I('down')}</button></div>`;
 }
 function framesView() {
   const m = main();
@@ -1304,7 +1331,7 @@ const sentKey = () => `nx.sent.${P.id}`;
 const frameSig = f => { const t = JSON.stringify(f); let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return h.toString(36) + '.' + t.length; };
 async function makeLayers(only, opt = {}) {
   const fr = studioFrames(); if (!fr.length) return;
-  const btn = q1('#laSendBtn');
+  const btn = (editModeOpen && q1('#laSendEd')) || q1('#laSendBtn');
   const label = t => { if (btn) btn.textContent = t; };
   const picked = Array.isArray(only) && only.length;
   let ids = (picked ? only : P.spec.frames.map(f => String(f.id)));
@@ -1443,17 +1470,27 @@ const nxRCL = function () {
   const wordsHTML = '';   // (the words are edited in their text layers)
   const RANK = { Text: 0, Picture: 1, Shape: 2, Drawing: 3, Table: 4, Chart: 4, Block: 5, Layer: 5, Background: 9 };
   const rk = r => { const t = layerKind(r.label).type, lk = /^locked:(?!kit)/.test(r.mfPath || ''); return (lk ? 20 : 0) + (RANK[t] ?? 6); };
-  rows.sort((a, b) => rk(a) - rk(b) || a.idx - b.idx);
+  /* the list is the stacking order, front first: the same order the layers have in the PSD, in Animate and in After Effects */
+  const isBg = r => /^locked:background$/.test(r.mfPath || '') || layerKind(r.label).type === 'Background';
+  const elOf = new Map(rows.map(r => [r, inspEl(r)]));
+  rows.sort((a, b) => { const ba = isBg(a), bb = isBg(b); if (ba !== bb) return ba - bb;
+    const ea = elOf.get(a), eb = elOf.get(b); if (ea && eb && ea !== eb) return (ea.compareDocumentPosition(eb) & Node.DOCUMENT_POSITION_FOLLOWING) ? 1 : -1;
+    if (!ea !== !eb) return !ea - !eb; return b.idx - a.idx; });
+  const psdNames = {}, nameKey = r => /^locked:/.test(r.mfPath || '') ? '#' + r.idx : (r.mfPath || '#' + r.idx);   // the names this list shows: the PSD's layers get them too
   const LOCKED = { kit: 'Drawn by the kit. Make all layers editable to change it here, or describe the change in Prompt.', plate: 'The presenter photo: change it in the Anchor tab.', decor: 'Kit decoration: move or remove it in Prompt.', background: 'The background of the frame.' };
+  const rowName = (r, k, el) => {   // "Blue bar", "Orange line", "Coins stack" instead of "Shape · Shape"
+    const generic = !k.name || k.name === k.type || /^(shape|decoration|drawing|polyline|polygon|path|rect|line|circle|ellipse|g|div|span|block|layer|html)$/i.test(k.name);
+    return (el && el.getAttribute('aria-label')) || (generic && el && !/^(Text|Picture|Image)$/i.test(k.type) ? shapeName(el) || k.name : generic && el && /^(Picture|Image)$/i.test(k.type) ? picName(el) || k.name : k.name);
+  };
+  rows.forEach(r => { const k = layerKind(r.label), lk = /^locked:(.*)$/.exec(r.mfPath || ''); if (k.type === 'Text') return;
+    const nm = lk && lk[1] !== 'kit' ? (k.name !== k.type ? k.name : '') : rowName(r, k, inspEl(r)); if (nm) psdNames[nameKey(r)] = nm; });
   const rowHTML = r => {
     const k = layerKind(r.label), key = r.idx + '|' + (r.mfPath || ''), f = repFiles[key];
     const lk = /^locked:(.*)$/.exec(r.mfPath || '');
     if (lk && lk[1] !== 'kit') return `<div class="nx-ls locked${r.on ? ' open' : ''}" data-key="${E(key)}" data-idx="${r.idx}" data-mf="${E(r.mfPath)}">
       <div class="nx-lsh" data-open><span class="ty pv">${layerPreview(inspEl(r), k)}</span><span class="nm"><b>${E(k.type)}</b> · ${E(k.name)}</span><span class="nx-lk" aria-label="Locked">${I('lock')}</span></div>
       ${r.on ? `<div class="nx-lsb"><p class="nx-lkn">${E(LOCKED[lk[1]] || LOCKED.kit)}</p></div>` : ''}</div>`;
-    const el = inspEl(r), hid = !!(el && el.dataset.psdHidden);
-    const generic = !k.name || k.name === k.type || /^(shape|decoration|drawing|polyline|polygon|path|rect|line|circle|ellipse|g|div|span|block|layer|html)$/i.test(k.name);
-    const nm = (el && el.getAttribute('aria-label')) || (generic && el && !/^(Text|Picture|Image)$/i.test(k.type) ? shapeName(el) || k.name : k.name);   // "Blue bar", "Orange line" instead of "Shape · Shape"
+    const el = inspEl(r), hid = !!(el && el.dataset.psdHidden), nm = rowName(r, k, el);   // "Blue bar", "Orange line" instead of "Shape · Shape"
     return `<div class="nx-ls${r.on ? ' open' : ''}${hid ? ' hid' : ''}${lk ? ' kit' : ''}${layerQueue.busy.has(key) ? ' busy' : ''}" data-key="${E(key)}" data-idx="${r.idx}" data-mf="${E(r.mfPath || '')}">
       <div class="nx-lsh" data-open draggable="true"><span class="ty pv">${layerPreview(el, k)}</span><span class="nm" data-lname data-tip="Double-click to rename"><b>${E(k.type)}</b> · <span class="nmv">${E(nm)}</span></span><button class="nx-ib" data-leye data-tip="${hid ? 'Show' : 'Hide'} this layer" class="tip-l" aria-label="${hid ? 'Show' : 'Hide'} layer">${I(hid ? 'eyeoff' : 'eye')}</button><button class="nx-ib" data-lcopy data-tip="Copy this layer (⌘C), then paste it into any frame (⌘V)" class="tip-l">${I('copy')}</button><button class="nx-ib nx-trash" data-ldel data-tip="Delete this layer" class="tip-l">${I('trash')}</button><svg class="i chev" viewBox="0 0 16 16">${IC.chev}</svg></div>
       ${r.on ? inspectorHTML(r, el, f) : ''}</div>`;
@@ -1467,10 +1504,14 @@ const nxRCL = function () {
   const sel = S.lsel, selBar = sel.size >= 2 ? `<div class="nx-lselbar"><b>${sel.size} picked</b><span class="nx-sp"></span><button class="nx-tbtn" data-lgroup data-tip="Group them (⌘G): one group in the PSD, animated as one">${I('folder')}Group</button><button class="nx-tbtn" data-lmerge data-tip="Merge them (⌘E): one layer in the PSD">${I('merge')}Merge</button><button class="nx-ib" data-lselhide aria-label="Hide or show them" data-tip="Hide / show them">${I('eye')}</button><button class="nx-ib nx-trash" data-lseldel aria-label="Delete them" data-tip="Delete them">${I('trash')}</button><button class="nx-ib" data-lselx aria-label="Clear" data-tip="Clear the picked layers">${I('x')}</button></div>`
     : `<div class="nx-lhint">⌘-click or ⇧-click layers to pick several: drag them together, group or merge them</div>`;
   const deco = rows.filter(r => gOf(r) === 'd:Decorations'), main = rows.filter(r => gOf(r) !== 'd:Decorations');
-  const bgAt = main.findIndex(r => /^locked:background$|Background/.test(r.mfPath || '') || /^background/i.test(r.label || ''));
-  const ordered = deco.length ? (bgAt >= 0 ? [...main.slice(0, bgAt), ...deco, ...main.slice(bgAt)] : [...main, ...deco]) : rows;   // the kit's decorations: one closed group near the end
+  const ordered = rows;   // the kit's decorations: one closed group, where its top-most shape is (it is one group in the PSD too)
+  /* groups appear in their own order (dragged above / below each other: data-psd-gz on their layers), in the places groups take in the list */
+  const firsts = [], gzOf = g => Math.min(...rows.filter(x => gOf(x) === g).map(x => +(inspEl(x)?.dataset.psdGz || Infinity)));
+  ordered.forEach(r => { const g = gOf(r); if (g && g !== 'd:Decorations' && !firsts.includes(g)) firsts.push(g); });
+  const inOrder = firsts.map((g, i) => [g, gzOf(g), i]).sort((a, b) => (a[1] - b[1]) || (a[2] - b[2])).map(x => x[0]);
   list.innerHTML = tools + wordsHTML + selBar + ordered.map(r => {
-    const g = gOf(r); if (!g) return rowHTML(r);
+    let g = gOf(r); if (!g) return rowHTML(r);
+    if (g !== 'd:Decorations') { if (seen.has('slot:' + g)) return ''; seen.add('slot:' + g); g = inOrder[firsts.indexOf(g)]; }   // each group's place shows the group whose turn it is
     if (g === 'd:Decorations') {
       if (seen.has(g)) return ''; seen.add(g);
       const open = (S.gopen || (S.gopen = new Set())).has(g), allHid = deco.every(x => inspEl(x)?.dataset.psdHidden);
@@ -1478,13 +1519,13 @@ const nxRCL = function () {
         + `<button class="nx-ib" data-geye data-tip="${allHid ? 'Show' : 'Hide'} the decorations">${I(allHid ? 'eyeoff' : 'eye')}</button><button class="nx-ib" data-gun data-tip="Ungroup: show the decorations as separate layers" aria-label="Ungroup">${I('ungroup')}</button></div>`
         + (open ? `<div class="nx-lgin">${deco.map(rowHTML).join('')}</div>` : '');
     }
-    if (seen.has(g)) return ''; seen.add(g);
     const mem = rows.filter(x => gOf(x) === g), open = (S.gopen || (S.gopen = new Set())).has(g), allHid = mem.every(x => inspEl(x)?.dataset.psdHidden), mg = g.startsWith('m:');
     return `<div class="nx-lg${open ? ' open' : ''}${mg ? ' merged' : ''}" data-gname="${E(g)}" draggable="true"><button class="nx-ib sm" data-gchev aria-label="${open ? 'Close' : 'Open'}">${I('down')}</button><span class="gi">${I(mg ? 'merge' : 'folder')}</span><span class="nm" data-gren data-tip="Double-click to rename"><b>${E(g.slice(2))}</b> <small>${mg ? 'Merged' : 'Group'} · ${mem.length} layers</small></span>
       <button class="nx-ib" data-geye data-tip="${allHid ? 'Show' : 'Hide'} ${mg ? 'it' : 'the group'}" class="tip-l">${I(allHid ? 'eyeoff' : 'eye')}</button><button class="nx-ib" data-gun data-tip="${mg ? 'Unmerge: separate layers again' : 'Ungroup (⌘⇧G): the layers stay, the group goes'}" aria-label="${mg ? 'Unmerge' : 'Ungroup'}">${I('ungroup')}</button></div>`
       + (open ? `<div class="nx-lgin">${mem.map(rowHTML).join('')}</div>` : '');
   }).join('');
   $$('.nx-ls', list).forEach(n => n.classList.toggle('sel', sel.has(n.dataset.key)));
+  queuePsdNames(selectedFrameId, psdNames, decoFlat ? [] : deco.map(nameKey));
   const selKey = selectedCanvasLayer ? selectedCanvasLayer.idx + '|' + (selectedCanvasLayer.mfPath || '') : '';   // a layer picked on the canvas: its row comes into view
   if (selKey && selKey !== S.scrolledTo) { S.scrolledTo = selKey; const row = list.querySelector(`.nx-ls[data-key="${CSS.escape(selKey)}"]`);
     if (row) { const g = row.closest('.nx-lgin'); requestAnimationFrame(() => row.scrollIntoView({ block: 'nearest', behavior: 'smooth' })); } }
@@ -1748,8 +1789,15 @@ const nxCLA = function (idx, action, mfPath = null) {
    will land in lights up as a whole (its row and its layers) with a label saying what happens, the list scrolls near its edges,
    the row lands at once and the PSD change follows. A layer (or the picked ones) dropped on a group or among its layers joins
    it; dropped among layers outside groups, it leaves its group. A whole group dragged by its row onto another group merges into it. */
-function dropTarget(t, drag) {
+function dropTarget(t, drag, y) {
   const g = t.closest('.nx-lg:not(.deco)');
+  if (g && drag.group) {          // a whole group: its row's top part puts it above that group, the bottom part below, the middle merges it in
+    if (g.dataset.gname === drag.from) return { head: g, group: g.dataset.gname, same: true };
+    const r = g.getBoundingClientRect(), f = y == null ? 0.5 : (y - r.top) / r.height;
+    return { head: g, group: g.dataset.gname, pos: f < 0.3 ? 'before' : f > 0.7 ? 'after' : '' };
+  }
+  if (!g && drag.group) { const inn = t.closest('.nx-lgin'), head = inn && inn.previousElementSibling;   // over another group's open layers: below that group
+    if (head && head.matches('.nx-lg:not(.deco)') && head.dataset.gname !== drag.from) return { head, group: head.dataset.gname, pos: 'after' }; }
   if (g) return g.dataset.gname === drag.from && !drag.group ? { head: g, group: g.dataset.gname, same: true } : { head: g, group: g.dataset.gname };
   const r = t.closest('.nx-ls'); if (!r || r.closest('.nx-lgin')?.previousElementSibling?.matches('.nx-lg.deco')) return null;
   const inn = r.closest('.nx-lgin'), head = inn && inn.previousElementSibling;
@@ -1768,6 +1816,16 @@ async function moveToGroup(keys, group, opts = {}) {
   const n = els.length, what = n === 1 ? 'layer' : n + ' layers';
   await saveEls(els, opts.msg || (group ? `Added ${n === 1 ? '' : n + ' layers '}to “${group.slice(2)}”` : `Took ${what} out of ${was.size === 1 ? '“' + [...was][0].slice(2) + '”' : 'their groups'}`));
 }
+/* a group dragged above / below another: the groups' order (top of the list = in front, as in Photoshop) is kept on their
+   layers (data-psd-gz) and the PSD stacks the groups that way */
+async function reorderGroup(from, to, pos, list) {
+  const order = $$('.nx-lg:not(.deco)', list).map(n => n.dataset.gname).filter(g => g !== from);
+  const at = order.indexOf(to); if (at < 0) return;
+  order.splice(pos === 'after' ? at + 1 : at, 0, from);
+  const els = []; order.forEach((g, i) => groupMembers(g).forEach(el => { el.dataset.psdGz = String(i + 1); els.push(el); }));
+  if (!els.length) return;
+  await saveEls(els, `Moved “${from.slice(2)}” ${pos === 'after' ? 'below' : 'above'} “${to.slice(2)}”`);
+}
 async function mergeGroupInto(from, to) {        // a whole group dropped on another: its layers join that group
   const els = groupMembers(from); if (!els.length || from === to) return;
   els.forEach(el => { delete el.dataset.psdGroup; delete el.dataset.psdMerge; el.dataset[GATTR[to[0]]] = to.slice(2); });
@@ -1776,16 +1834,17 @@ async function mergeGroupInto(from, to) {        // a whole group dropped on ano
 }
 function dragLabel(t, drag) {
   if (!t || t.same) return '';
-  if (drag.group) return `Merge into “${t.group.slice(2)}”`;
+  if (drag.group) return t.pos === 'before' ? `Move above “${t.group.slice(2)}”` : t.pos === 'after' ? `Move below “${t.group.slice(2)}”` : `Merge into “${t.group.slice(2)}”`;
   const n = drag.keys.length, what = n === 1 ? '' : n + ' layers ';
   return t.group ? `Add ${what}to “${t.group.slice(2)}”` : drag.from || drag.keys.length > 1 ? `Take ${what || 'it '}out of the group` : '';
 }
 function bindLayerDrag(list) {
   const host = () => { let n = list; while (n && n !== document.body) { const o = getComputedStyle(n).overflowY; if ((o === 'auto' || o === 'scroll') && n.scrollHeight > n.clientHeight) return n; n = n.parentElement; } return list; };
   let drag = null, lit = [], tip = null, autoT = null, lastSig = '';
-  const unlight = () => { lit.forEach(n => n.classList.remove('drop-in', 'drop-out', 'drop-into')); lit = []; };
+  const unlight = () => { lit.forEach(n => n.classList.remove('drop-in', 'drop-out', 'drop-into', 'drop-before', 'drop-after')); lit = []; };
   const light = t => {
-    const sig = t ? (t.head ? 'g' + t.group : 'r' + t.row.dataset.key) + (t.same ? '=' : '') : ''; if (sig === lastSig) return; lastSig = sig; unlight(); if (!t || t.same) return;
+    const sig = t ? (t.head ? 'g' + t.group + (t.pos || '') : 'r' + t.row.dataset.key) + (t.same ? '=' : '') : ''; if (sig === lastSig) return; lastSig = sig; unlight(); if (!t || t.same) return;
+    if (t.head && t.pos) { const inn = t.head.nextElementSibling, n = t.pos === 'after' && inn && inn.matches('.nx-lgin') ? inn : t.head; lit = [n]; n.classList.add(t.pos === 'before' ? 'drop-before' : 'drop-after'); return; }
     if (t.head) { lit = [t.head]; const inn = t.head.nextElementSibling; if (inn && inn.matches('.nx-lgin')) lit.push(inn); lit.forEach(n => n.classList.add('drop-into')); }
     else if (drag.from || drag.keys.length > 1) { lit = [t.row]; t.row.classList.add('drop-out'); }
   };
@@ -1813,18 +1872,19 @@ function bindLayerDrag(list) {
     const sc = host(), b = sc.getBoundingClientRect(), edge = 48;
     clearInterval(autoT); autoT = null;
     if (e.clientY < b.top + edge || e.clientY > b.bottom - edge) { const v = e.clientY < b.top + edge ? -1 : 1, sp = Math.max(4, Math.round(14 * (edge - Math.min(Math.abs(e.clientY - b.top), Math.abs(b.bottom - e.clientY))) / edge)); autoT = setInterval(() => { sc.scrollTop += v * sp; }, 16); }
-    const t = dropTarget(e.target, drag); light(t);
+    const t = dropTarget(e.target, drag, e.clientY); light(t);
     const txt = dragLabel(t, drag);
     if (txt) { if (!tip) { tip = document.createElement('div'); tip.className = 'nx-dtip'; document.body.appendChild(tip); } tip.textContent = txt; tip.style.left = (e.clientX + 14) + 'px'; tip.style.top = (e.clientY + 16) + 'px'; }
     else if (tip) { tip.remove(); tip = null; }
   });
   list.addEventListener('dragleave', e => { if (drag && !list.contains(e.relatedTarget)) { unlight(); lastSig = ''; tip?.remove(); tip = null; clearInterval(autoT); autoT = null; } });
   list.addEventListener('drop', e => {
-    if (!drag) return; e.preventDefault(); const d = drag, t = dropTarget(e.target, d); stop();
+    if (!drag) return; e.preventDefault(); const d = drag, t = dropTarget(e.target, d, e.clientY); stop();
     if (!t || t.same) return;
     if (!t.group && !d.from && d.keys.length === 1) return;     // a loose layer dropped among loose layers: nothing changes
     if (t.head && !d.group) { const inn = t.head.nextElementSibling;        // the rows land in their group straight away; the frame follows
       if (inn && inn.matches('.nx-lgin')) d.keys.forEach(k => { const row = list.querySelector(`.nx-ls[data-key="${CSS.escape(k)}"]`); if (row && row.parentElement !== inn) { inn.appendChild(row); row.classList.add('landed'); } }); }
+    if (d.group && t.pos) return reorderGroup(d.from, t.group, t.pos, list);
     if (d.group) mergeGroupInto(d.from, t.group);
     else moveToGroup(d.keys, t.group);
   });
@@ -2002,6 +2062,30 @@ function colourName(c) {
   const m = String(c || '').match(/rgba?\(([^)]+)\)/); let v;
   if (m) { v = m[1].split(',').map(x => parseFloat(x)); if (v[3] === 0) return ''; } else if (/^#[0-9a-f]{6}$/i.test(c)) v = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)); else return '';
   let best = '', bd = 1e9; COLOURS.forEach(([n, r, g, b]) => { const d = (v[0] - r) ** 2 + (v[1] - g) ** 2 + (v[2] - b) ** 2; if (d < bd) { bd = d; best = n; } }); return best;
+}
+/* a picture's name from its file: "coins_stack.png" → "Coins stack" (not for made-up file names) */
+function picName(el) {
+  const img = el.tagName === 'IMG' ? el : el.querySelector('img, image');
+  let src = img ? (img.getAttribute('src') || img.getAttribute('href') || img.getAttribute('xlink:href') || '') : '';
+  if (!src) { const m = String(el.ownerDocument.defaultView.getComputedStyle(el).backgroundImage || '').match(/url\(["']?([^"')]+)/); src = m ? m[1] : ''; }
+  if (!src || /^data:/.test(src)) return '';
+  const n = decodeURIComponent(src.split(/[?#]/)[0].split('/').pop() || '').replace(/\.[a-z0-9]+$/i, '').replace(/[-_]+/g, ' ').trim();
+  if (!n || /\d{5,}|[0-9a-f]{10,}/i.test(n.replace(/\s/g, '')) || /^(gen|rep|img|image|upload)\b/i.test(n)) return '';
+  return n.charAt(0).toUpperCase() + n.slice(1);
+}
+/* the layer names (and the kit decorations, one group) this list shows go with the frame, so the PSD that Animate gets has the same layers by the same names */
+let _psdNamesT = 0;
+function queuePsdNames(fid, names, deco) {
+  clearTimeout(_psdNamesT);
+  _psdNamesT = setTimeout(() => {
+    if (!P || fid == null) return; const f = P.spec.frames.find(x => x.id === fid); if (!f || f.imported && !Object.keys(names).length) return;
+    const same = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
+    const nm = Object.keys(names).length ? names : null, dc = deco.length ? deco : null;
+    if (same(f.psd_names, nm) && same(f.psd_deco, dc)) return;
+    const pid = P.id;
+    runQueued('psd-names', async () => { try { await _api0(`/api/projects/${pid}/frames/${encodeURIComponent(fid)}/psd-names`, { method: 'POST', body: JSON.stringify({ names: nm, deco: dc }) });
+      if (P && P.id === pid) { const g = P.spec.frames.find(x => x.id === fid); if (g) { if (nm) g.psd_names = nm; else delete g.psd_names; if (dc) g.psd_deco = dc; else delete g.psd_deco; } } } catch (_) {} });
+  }, 1200);
 }
 function shapeName(el) {
   if (!el) return '';
@@ -2288,7 +2372,7 @@ function editTopBar() {
   const c = chOfP();
   const crumb = inProject() ? `<div class="nx-crumb"><button data-eback2>Frames</button>${I('chev')}<b>Frame ${i + 1}</b></div>`
     : `<div class="nx-crumb"><button data-ehome>Graphics</button>${I('chev')}<button data-ech style="display:inline-flex;align-items:center;gap:6px"><span class="nx-mark">${LOGO[c.id]}</span>${c.name}</button>${I('chev')}<button data-eback2>${E(P.name)}</button>${I('chev')}<b>Frame ${i + 1}</b></div>`;
-  ui.innerHTML = `<button class="nx-round" data-eback aria-label="Back to the frames" data-tip="Back to the frames">${I('back')}</button>${crumb}<span class="nx-sp"></span><button class="nx-btn ghost" data-resetall data-tip="Every frame will revert to its original state.">${I('reset')}Reset all</button>${exportSplit()}`;
+  ui.innerHTML = `<button class="nx-round" data-eback aria-label="Back to the frames" data-tip="Back to the frames">${I('back')}</button>${crumb}<span class="nx-sp"></span><button class="nx-btn ghost" data-resetall data-tip="Every frame will revert to its original state.">${I('reset')}Reset all</button>${exportSplit()}${EMBED ? `<div class="nx-split"><button class="nx-btn primary" id="laSendEd" data-edsend data-tip="${toAnimate() ? 'This frame goes to Animate as a layered PSD, with its groups' : 'LA Studio turns this frame into a layered PSD'}" class="tip-l">${SEND()}</button><button class="nx-btn primary car" data-edsendmenu aria-label="${SEND()}: more frames" data-tip="More frames" class="tip-l">${I('down')}</button></div>` : ''}`;
   ui.onclick = e => {
     const t = e.target;
     if (t.closest('[data-eback],[data-eback2]')) return exitEditMode();
@@ -2297,8 +2381,12 @@ function editTopBar() {
     if (t.closest('[data-expall]')) return exp();
     if (t.closest('[data-expmenu]')) return menu(t.closest('[data-expmenu]'), [{ label: 'Export this frame', icon: 'frame', run: () => expFrame() }, { label: 'Export all frames', icon: 'frames', run: () => exp() }, { label: 'Export storyboard CSV', icon: 'download', run: () => downloadStoryboardCsv() }, ...(isZoProduct(P.theme) ? [{ label: 'Export all as layered files (Bulletin)', icon: 'frames', run: () => exp({ bulletin: true }) }] : [])]);
     if (t.closest('[data-resetall]')) return resetAll();
+    if (t.closest('[data-edsend]')) return edSend([String(selectedFrameId)]);
+    if (t.closest('[data-edsendmenu]')) return menu(t.closest('[data-edsendmenu]'), [{ label: 'Send this frame', icon: 'frame', run: () => edSend([String(selectedFrameId)]) }, { label: 'Send every changed frame', icon: 'frames', run: () => edSend() }]);
   };
 }
+/* Send to Animate from inside Edit layers: waits for the layer changes (groups, order, names) to be saved first */
+async function edSend(only) { try { await layerQueue.p; } catch (_) {} return makeLayers(only); }
 function editCaption() {
   const cap = q1('#nxECap'); if (!cap || !P) return;
   const fs = studioFrames(), i = fs.findIndex(f => f.id === selectedFrameId); if (i < 0) { cap.innerHTML = ''; return; }
