@@ -255,8 +255,35 @@ function videosBlock(vs, { showKit, showCh, emptyHTML }) {
   return (S.mode === 'table' ? tableHTML(vs, showKit) : `<div class="nx-cards">${vs.map(v => cardHTML(v, showKit, showCh)).join('')}</div>`) + selbar(vs);
 }
 
+/* frames being made for a video - by this person or anyone else (the page asks the server): the card says "Making",
+   opening the video shows the frames being made (never Generate again), and both update by themselves when it is done */
+let _listPollT = 0;
+function pollListWhileMaking() {
+  clearTimeout(_listPollT);   // every 5 s while something is being made, else every 15 s (someone else may start one)
+  _listPollT = setTimeout(async () => { if (P || document.hidden) return pollListWhileMaking(); const was = JSON.stringify((S.list || []).map(v => [v.id, v.making, v.frames]));
+    await loadList(); if (P) return; if (JSON.stringify((S.list || []).map(v => [v.id, v.making, v.frames])) !== was) renderList(); else pollListWhileMaking(); }, (S.list || []).some(v => v.making) ? 5000 : 15000);
+}
+async function watchRemote(pid, m) {
+  if (genFor(pid) || !P || P.id !== pid) return;
+  const tok = S.gen = { pid, kind: m && m.kind === 'pdf' ? 'pdf' : 'script', n0: studioFrames().length, count: Math.max(3, estFrames() || 6), msg: (m && m.msg) || 'Making the frames…', remote: true };
+  if (tok.kind === 'script') { selectedFrameId = null; S.phSel = 0; }
+  render();
+  while (S.gen === tok) {
+    await new Promise(r => setTimeout(r, 3000));
+    if (S.gen !== tok) return;
+    if (!P || P.id !== pid) { S.gen = null; return; }   // left the video: its card keeps saying Making (from the server)
+    let s = null; try { s = await _api0(`/api/projects/${pid}/progress`); } catch (_) { continue; }
+    if (s && s.state === 'running') { tok.msg = s.msg || tok.msg; tok.written = s.written || 0; if (!editModeOpen) { updateDock(); const gm = q1('#nxGenMsg'); if (gm) gm.textContent = tok.msg; } continue; }
+    S.gen = null;
+    try { const np = await api(`/api/projects/${pid}?_=${Date.now()}`); if (P && P.id === pid) { P = np; P.look = normLook(P.look); frameVer = {}; frameHistInit(); selectedFrameId = studioFrames()[0]?.id || null; S.phSel = null; } } catch (_) {}
+    if (P && P.id === pid && !editModeOpen) { render(); toast(studioFrames().length ? `The frames are ready (${studioFrames().length})` : 'Making the frames stopped'); }
+    loadList(); return;
+  }
+}
+const busyErr = e => /already being made/i.test(String(e && e.message || e));
 function renderList() {
   if (P) return;
+  pollListWhileMaking();
   shell();
   document.body.classList.remove('reel');
   syncShellNav?.();
@@ -719,6 +746,7 @@ function render2() {
   if (editModeOpen) return;
   document.body.classList.toggle('reel', isReelTheme(P.theme));
   if (isTkProject()) return toolkitView();
+  if (P.making && !genFor(P.id)) { const m = P.making; delete P.making; setTimeout(() => watchRemote(P.id, m), 0); }   // someone is making this video's frames
   const hasFrames = studioFrames().length > 0;
   if (!hasFrames && !genFor(P.id)) return sourcesView();
   framesView();
@@ -922,7 +950,7 @@ async function genScript(again = false) {
     loadList();
     if (r.background) { if (P?.id === pid) watchBackground(); toast('The storyboard is written. Frames finish one by one.'); }
     else toast(`All ${(r.spec?.frames || []).length} frames are generated`);
-  } catch (e) { if (tok.stopped) return; S.gen = null; if (P?.id === pid) render(); toast(e.message || String(e), { err: true }); }
+  } catch (e) { if (tok.stopped) return; S.gen = null; if (busyErr(e) && P?.id === pid) return watchRemote(pid); if (P?.id === pid) render(); toast(e.message || String(e), { err: true }); }
 }
 async function genPdf(all) {
   const pid = P.id;
@@ -934,7 +962,7 @@ async function genPdf(all) {
     pollGen(pid);
     try {
       last = await api(`/api/projects/${pid}/storyboard-pdf/batch`, { method: 'POST', body: JSON.stringify({ script: P?.id === pid ? (P.script || '') : '', look: lookPayload('pdf'), notes: P?.id === pid ? tkPdfNote() : '', batch_size: 10, finish_all: false }) });
-    } catch (e) { if (tok.stopped) return; S.gen = null; if (P?.id === pid) render(); toast(e.message || String(e), { err: true }); loadList(); return; }
+    } catch (e) { if (tok.stopped) return; S.gen = null; if (busyErr(e) && P?.id === pid) return watchRemote(pid, { kind: 'pdf' }); if (P?.id === pid) render(); toast(e.message || String(e), { err: true }); loadList(); return; }
     if (tok.stopped || last.stopped) return;
     const added = last.frames_added || 0; total += added;
     S.gen = null;
@@ -1788,16 +1816,21 @@ const nxCLA = function (idx, action, mfPath = null) {
 /* ---------------- drag in the layer list (LA Studio's Layers list is the model): a card follows the pointer, the group it
    will land in lights up as a whole (its row and its layers) with a label saying what happens, the list scrolls near its edges,
    the row lands at once and the PSD change follows. A layer (or the picked ones) dropped on a group or among its layers joins
-   it; dropped among layers outside groups, it leaves its group. A whole group dragged by its row onto another group merges into it. */
+   it; dropped among layers outside groups, it leaves its group. A whole group dragged by its row goes above / below the other groups. */
+/* a whole group being dragged: wherever the pointer is in the list, it goes between two groups - above the first group whose
+   middle (its row and its open layers) is below the pointer, else below the last one. No jumping between zones. */
+const groupBlocks = list => $$('.nx-lg:not(.deco)', list).map(h => { const inn = h.nextElementSibling && h.nextElementSibling.matches('.nx-lgin') ? h.nextElementSibling : null;
+  const a = h.getBoundingClientRect(), b = (inn || h).getBoundingClientRect(); return { head: h, inn, group: h.dataset.gname, top: a.top, bottom: b.bottom }; });
+function groupSlotAt(list, drag, y) {
+  const all = groupBlocks(list), bl = all.filter(b => b.group !== drag.from); if (!bl.length) return null;
+  const nxt = bl.find(b => y < (b.top + b.bottom) / 2), t = nxt ? { head: nxt.head, group: nxt.group, pos: 'before', lineY: nxt.top } : { head: bl[bl.length - 1].head, group: bl[bl.length - 1].group, pos: 'after', lineY: bl[bl.length - 1].bottom };
+  const order = all.map(b => b.group), i = order.indexOf(drag.from), j = order.indexOf(t.group);   // where it already is: nothing to do
+  if (i >= 0 && ((t.pos === 'before' && j === i + 1) || (t.pos === 'after' && j === i - 1))) t.same = true;
+  return t;
+}
 function dropTarget(t, drag, y) {
   const g = t.closest('.nx-lg:not(.deco)');
-  if (g && drag.group) {          // a whole group: its row's top part puts it above that group, the bottom part below, the middle merges it in
-    if (g.dataset.gname === drag.from) return { head: g, group: g.dataset.gname, same: true };
-    const r = g.getBoundingClientRect(), f = y == null ? 0.5 : (y - r.top) / r.height;
-    return { head: g, group: g.dataset.gname, pos: f < 0.3 ? 'before' : f > 0.7 ? 'after' : '' };
-  }
-  if (!g && drag.group) { const inn = t.closest('.nx-lgin'), head = inn && inn.previousElementSibling;   // over another group's open layers: below that group
-    if (head && head.matches('.nx-lg:not(.deco)') && head.dataset.gname !== drag.from) return { head, group: head.dataset.gname, pos: 'after' }; }
+  if (drag.group) return groupSlotAt(t.closest('#canvasLayerList') || q1('#canvasLayerList'), drag, y);
   if (g) return g.dataset.gname === drag.from && !drag.group ? { head: g, group: g.dataset.gname, same: true } : { head: g, group: g.dataset.gname };
   const r = t.closest('.nx-ls'); if (!r || r.closest('.nx-lgin')?.previousElementSibling?.matches('.nx-lg.deco')) return null;
   const inn = r.closest('.nx-lgin'), head = inn && inn.previousElementSibling;
@@ -1822,29 +1855,25 @@ async function reorderGroup(from, to, pos, list) {
   const order = $$('.nx-lg:not(.deco)', list).map(n => n.dataset.gname).filter(g => g !== from);
   const at = order.indexOf(to); if (at < 0) return;
   order.splice(pos === 'after' ? at + 1 : at, 0, from);
-  const els = []; order.forEach((g, i) => groupMembers(g).forEach(el => { el.dataset.psdGz = String(i + 1); els.push(el); }));
-  if (!els.length) return;
+  const els = []; order.forEach((g, i) => groupMembers(g).forEach(el => { if (el.dataset.psdGz !== String(i + 1)) { el.dataset.psdGz = String(i + 1); els.push(el); } }));   // only the layers whose place changed are saved
+  if (!els.length) return renderCanvasLayerList();
   await saveEls(els, `Moved “${from.slice(2)}” ${pos === 'after' ? 'below' : 'above'} “${to.slice(2)}”`);
-}
-async function mergeGroupInto(from, to) {        // a whole group dropped on another: its layers join that group
-  const els = groupMembers(from); if (!els.length || from === to) return;
-  els.forEach(el => { delete el.dataset.psdGroup; delete el.dataset.psdMerge; el.dataset[GATTR[to[0]]] = to.slice(2); });
-  (S.gopen = S.gopen || new Set()).add(to); S.gopen.delete(from);
-  await saveEls(els, `Merged “${from.slice(2)}” into “${to.slice(2)}”`);
 }
 function dragLabel(t, drag) {
   if (!t || t.same) return '';
-  if (drag.group) return t.pos === 'before' ? `Move above “${t.group.slice(2)}”` : t.pos === 'after' ? `Move below “${t.group.slice(2)}”` : `Merge into “${t.group.slice(2)}”`;
+  if (drag.group) return t.pos === 'before' ? `Move above “${t.group.slice(2)}”` : `Move below “${t.group.slice(2)}”`;
   const n = drag.keys.length, what = n === 1 ? '' : n + ' layers ';
   return t.group ? `Add ${what}to “${t.group.slice(2)}”` : drag.from || drag.keys.length > 1 ? `Take ${what || 'it '}out of the group` : '';
 }
 function bindLayerDrag(list) {
   const host = () => { let n = list; while (n && n !== document.body) { const o = getComputedStyle(n).overflowY; if ((o === 'auto' || o === 'scroll') && n.scrollHeight > n.clientHeight) return n; n = n.parentElement; } return list; };
   let drag = null, lit = [], tip = null, autoT = null, lastSig = '';
-  const unlight = () => { lit.forEach(n => n.classList.remove('drop-in', 'drop-out', 'drop-into', 'drop-before', 'drop-after')); lit = []; };
+  let line = null;
+  const unlight = () => { lit.forEach(n => n.classList.remove('drop-in', 'drop-out', 'drop-into', 'drop-before', 'drop-after')); lit = []; line?.remove(); line = null; };
   const light = t => {
-    const sig = t ? (t.head ? 'g' + t.group + (t.pos || '') : 'r' + t.row.dataset.key) + (t.same ? '=' : '') : ''; if (sig === lastSig) return; lastSig = sig; unlight(); if (!t || t.same) return;
-    if (t.head && t.pos) { const inn = t.head.nextElementSibling, n = t.pos === 'after' && inn && inn.matches('.nx-lgin') ? inn : t.head; lit = [n]; n.classList.add(t.pos === 'before' ? 'drop-before' : 'drop-after'); return; }
+    const sig = t ? (t.head ? 'g' + t.group + (t.pos || '') + (t.pos ? Math.round(t.lineY) : '') : 'r' + t.row.dataset.key) + (t.same ? '=' : '') : ''; if (sig === lastSig) return; lastSig = sig; unlight(); if (!t || t.same) return;
+    if (t.head && t.pos) { const lr = list.getBoundingClientRect(); if (!line) { line = document.createElement('div'); line.className = 'nx-dline'; document.body.appendChild(line); }
+      line.style.left = (lr.left + 8) + 'px'; line.style.width = (lr.width - 16) + 'px'; line.style.top = (t.lineY - 1) + 'px'; return; }
     if (t.head) { lit = [t.head]; const inn = t.head.nextElementSibling; if (inn && inn.matches('.nx-lgin')) lit.push(inn); lit.forEach(n => n.classList.add('drop-into')); }
     else if (drag.from || drag.keys.length > 1) { lit = [t.row]; t.row.classList.add('drop-out'); }
   };
@@ -1871,12 +1900,17 @@ function bindLayerDrag(list) {
     if (!drag) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move';
     const sc = host(), b = sc.getBoundingClientRect(), edge = 48;
     clearInterval(autoT); autoT = null;
-    if (e.clientY < b.top + edge || e.clientY > b.bottom - edge) { const v = e.clientY < b.top + edge ? -1 : 1, sp = Math.max(4, Math.round(14 * (edge - Math.min(Math.abs(e.clientY - b.top), Math.abs(b.bottom - e.clientY))) / edge)); autoT = setInterval(() => { sc.scrollTop += v * sp; }, 16); }
-    const t = dropTarget(e.target, drag, e.clientY); light(t);
-    const txt = dragLabel(t, drag);
-    if (txt) { if (!tip) { tip = document.createElement('div'); tip.className = 'nx-dtip'; document.body.appendChild(tip); } tip.textContent = txt; tip.style.left = (e.clientX + 14) + 'px'; tip.style.top = (e.clientY + 16) + 'px'; }
-    else if (tip) { tip.remove(); tip = null; }
+    if (e.clientY < b.top + edge || e.clientY > b.bottom - edge) { const v = e.clientY < b.top + edge ? -1 : 1, sp = Math.max(4, Math.round(14 * (edge - Math.min(Math.abs(e.clientY - b.top), Math.abs(b.bottom - e.clientY))) / edge)); autoT = setInterval(() => { const y0 = sc.scrollTop; sc.scrollTop += v * sp; if (sc.scrollTop !== y0 && drag) show(document.elementFromPoint(px, py), px, py); }, 16); }   // the line follows the list as it scrolls
+    show(e.target, e.clientX, e.clientY);
   });
+  let px = 0, py = 0;
+  const show = (el, x, y) => {
+    px = x; py = y; if (!el || !drag) return;
+    const t = dropTarget(el, drag, y); light(t);
+    const txt = dragLabel(t, drag);
+    if (txt) { if (!tip) { tip = document.createElement('div'); tip.className = 'nx-dtip'; document.body.appendChild(tip); } tip.textContent = txt; tip.style.left = (x + 14) + 'px'; tip.style.top = (y + 16) + 'px'; }
+    else if (tip) { tip.remove(); tip = null; }
+  };
   list.addEventListener('dragleave', e => { if (drag && !list.contains(e.relatedTarget)) { unlight(); lastSig = ''; tip?.remove(); tip = null; clearInterval(autoT); autoT = null; } });
   list.addEventListener('drop', e => {
     if (!drag) return; e.preventDefault(); const d = drag, t = dropTarget(e.target, d, e.clientY); stop();
@@ -1884,9 +1918,13 @@ function bindLayerDrag(list) {
     if (!t.group && !d.from && d.keys.length === 1) return;     // a loose layer dropped among loose layers: nothing changes
     if (t.head && !d.group) { const inn = t.head.nextElementSibling;        // the rows land in their group straight away; the frame follows
       if (inn && inn.matches('.nx-lgin')) d.keys.forEach(k => { const row = list.querySelector(`.nx-ls[data-key="${CSS.escape(k)}"]`); if (row && row.parentElement !== inn) { inn.appendChild(row); row.classList.add('landed'); } }); }
-    if (d.group && t.pos) return reorderGroup(d.from, t.group, t.pos, list);
-    if (d.group) mergeGroupInto(d.from, t.group);
-    else moveToGroup(d.keys, t.group);
+    if (d.group) {
+      const src = list.querySelector(`.nx-lg[data-gname="${CSS.escape(d.from)}"]`), sIn = src && src.nextElementSibling && src.nextElementSibling.matches('.nx-lgin') ? src.nextElementSibling : null;
+      if (src && t.head) { const tIn = t.head.nextElementSibling && t.head.nextElementSibling.matches('.nx-lgin') ? t.head.nextElementSibling : null;   // the group lands where it was dropped straight away
+        const ref = t.pos === 'before' ? t.head : (tIn || t.head).nextElementSibling; [src, sIn].filter(Boolean).forEach(n => { list.insertBefore(n, ref); }); src.classList.add('landed'); }
+      return reorderGroup(d.from, t.group, t.pos, list);
+    }
+    moveToGroup(d.keys, t.group);
   });
 }
 function bindLayerPanel() {

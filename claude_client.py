@@ -416,9 +416,8 @@ def _edit_zo_html_frame(theme_dir, frame, ask, ref_image, regenerate, storyboard
         content = [{"type": "image", "source": {"type": "base64", "media_type": media,
                                                 "data": base64.standard_b64encode(raw).decode()}},
                    {"type": "text", "text": msg + "\nThe attached image is a reference image (see SKILL.md)."}]
-    r = _messages_create(label="edit-zo", model=LIGHT_MODEL, max_tokens=8000, system=_system(theme_dir), tools=[FRAME_TOOL],
-                         tool_choice=_tool_choice(tool), messages=[{"role": "user", "content": content}])
-    return _frame_out(_tool_input(r, tool))
+    return _frame_call("edit-zo", 8000, tool, model=LIGHT_MODEL, system=_system(theme_dir), tools=[FRAME_TOOL],
+                       tool_choice=_tool_choice(tool), messages=[{"role": "user", "content": content}])
 
 
 def _edit_z1_frame(theme_dir, frame, ask, ref_image, regenerate, storyboard_line, storyboard_full, gen_entries):
@@ -459,9 +458,8 @@ def _edit_z1_frame(theme_dir, frame, ask, ref_image, regenerate, storyboard_line
                                                 "data": base64.standard_b64encode(raw).decode()}},
                    {"type": "text", "text": msg + "\nThe attached image is a reference for this shot: match what it "
                                                   "shows, in the kit's own look (redraw it, never paste it)."}]
-    r = _messages_create(label="edit-z1", model=LIGHT_MODEL, max_tokens=8000, system=_system(theme_dir), tools=[FRAME_TOOL],
-                         tool_choice=_tool_choice(tool), messages=[{"role": "user", "content": content}])
-    return _frame_out(_tool_input(r, tool))
+    return _frame_call("edit-z1", 8000, tool, model=LIGHT_MODEL, system=_system(theme_dir), tools=[FRAME_TOOL],
+                       tool_choice=_tool_choice(tool), messages=[{"role": "user", "content": content}])
 
 
 FRAME_TOOL = {
@@ -652,6 +650,22 @@ def _frame_out(inp) -> dict:
     if not isinstance(fr, dict) or not fr:
         raise ValueError("Claude sent back no frame. Try again.")
     return fr
+
+
+def _frame_call(label: str, max_tokens: int, tool: str, **kw) -> dict:
+    """One frame edit. A reply that ran out of room (a big frame redrawn from a reference picture: the frame came back
+    cut off, i.e. empty), or that skipped the tool, is asked once more with much more room before giving up."""
+    r = _messages_create(label=label, max_tokens=max_tokens, **kw)
+    try:
+        if getattr(r, "stop_reason", "") == "max_tokens":
+            raise ValueError("cut off")
+        return _frame_out(_tool_input(r, tool))
+    except (ValueError, NoToolCall) as e:
+        print(f"{label}: {e} (stop_reason={getattr(r, 'stop_reason', '')}, max_tokens={max_tokens}): asking again with more room", flush=True)
+    r = _messages_create(label=label + "-again", max_tokens=max(20000, 2 * max_tokens), **kw)
+    if getattr(r, "stop_reason", "") == "max_tokens":
+        raise ValueError("This frame is too big to change in one go. Try a smaller change, or change one part at a time.")
+    return _frame_out(_tool_input(r, tool))
 
 
 def _tool_input(response, tool_name: str) -> dict:
@@ -2268,14 +2282,8 @@ def edit_frame(
                 {"type": "image", "source": {"type": "base64", "media_type": media, "data": base64.standard_b64encode(raw).decode()}},
                 {"type": "text", "text": msg},
             ]
-        r = _messages_create(label="edit", model=LIGHT_MODEL, 
-            max_tokens=8000 if regenerate else 5000,
-            system=_system(theme_dir),
-            tools=[FRAME_TOOL],
-            tool_choice=_tool_choice(tool),
-            messages=[{"role": "user", "content": content}],
-        )
-        return _frame_out(_tool_input(r, tool))
+        return _frame_call("edit", 8000 if regenerate else 5000, tool, model=LIGHT_MODEL, system=_system(theme_dir),
+                           tools=[FRAME_TOOL], tool_choice=_tool_choice(tool), messages=[{"role": "user", "content": content}])
 
     if regenerate:
         n_items = len(frame.get("items") or [])
@@ -2348,11 +2356,5 @@ def edit_frame(
         ]
     else:
         content = msg
-    r = _messages_create(label="edit", model=LIGHT_MODEL, 
-        max_tokens=8000 if regenerate else 5000,
-        system=_system(theme_dir),
-        tools=[FRAME_TOOL],
-        tool_choice=_tool_choice(tool),
-        messages=[{"role": "user", "content": content}],
-    )
-    return _frame_out(_tool_input(r, tool))
+    return _frame_call("edit", 8000 if regenerate else 5000, tool, model=LIGHT_MODEL, system=_system(theme_dir),
+                       tools=[FRAME_TOOL], tool_choice=_tool_choice(tool), messages=[{"role": "user", "content": content}])

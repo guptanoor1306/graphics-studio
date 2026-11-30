@@ -906,7 +906,27 @@ async def create(req: Request):
     return (await _db_call(load, pid))
 
 @app.get("/api/projects/{pid}")
-def get(pid: int): return load(pid)
+def get(pid: int):
+    p = load(pid)
+    m = _making(pid)
+    if m:   # frames are being made for this video (maybe by someone else): the page shows it instead of offering Generate
+        p["making"] = m
+    return p
+
+
+def _making(pid: int) -> dict | None:
+    """What is being made for this video right now ({kind, msg, elapsed}), or None. A run with no news for 15 min is over."""
+    pr = PROGRESS.get(pid) or {}
+    if pr.get("state") != "running" or time.time() - (pr.get("ts") or pr.get("started") or 0) > 900:
+        return None
+    return {"kind": pr.get("kind") or "script", "msg": pr.get("msg") or "Making the frames…",
+            "elapsed": round(time.time() - (pr.get("started") or time.time()))}
+
+
+def _busy_check(pid: int) -> None:
+    """One generation per video at a time: the second person who presses Generate sees the frames being made instead."""
+    if _making(pid):
+        raise HTTPException(409, "Frames are already being made for this video. They show up here when they are ready.")
 
 
 def _delete_project(pid: int) -> dict:
@@ -1354,7 +1374,21 @@ async def make_storyboard(pid: int, req: Request):
     Errors after streaming starts come back as {"__stream_error": "..."}; the UI's api() raises on it."""
     b = await req.json()
     (await _db_call(load, pid))  # 404 before streaming starts
-    return _stream_json(_make_storyboard(pid, b, who(req)))
+    _busy_check(pid)
+    return _stream_json(_tracked_gen(pid, _make_storyboard(pid, b, who(req))))
+
+
+async def _tracked_gen(pid: int, coro):
+    """A storyboard being written is shown to everyone who opens the video (PROGRESS), not only to whoever pressed
+    Generate. (Zero1 Hindi's live run sets its own progress; this one then leaves it alone.)"""
+    run = uuid.uuid4().hex
+    PROGRESS[pid] = {"run": run, "state": "running", "kind": "script", "stage": "writing", "msg": "Writing the storyboard…",
+                     "rev": 0, "started": time.time(), "ts": time.time()}
+    try:
+        return await coro
+    finally:
+        if _live(pid, run) and (PROGRESS.get(pid) or {}).get("state") == "running":
+            _progress(pid, run, state="done", stage="done", msg="Done")
 
 
 def _stream_json(coro) -> StreamingResponse:
@@ -1855,6 +1889,7 @@ async def upload_storyboard_pdf(pid: int, req: Request, file: UploadFile = File(
 async def storyboard_pdf_batch_route(pid: int, req: Request):
     b = await req.json()
     (await _db_call(load, pid))
+    _busy_check(pid)
     return _stream_json(_storyboard_pdf_batch(pid, b, who(req)))
 
 
