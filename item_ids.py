@@ -12,6 +12,7 @@ import re
 
 # the first rule whose word appears in a block's type / class names gives its pieces' noun
 NOUN_RULES: list[tuple[str, str]] = [
+    ("list", "point"), ("recap", "point"), ("bullet", "point"),
     ("coin", "coin"), ("card", "card"), ("people", "card"), ("catgrid", "card"), ("episode", "card"),
     ("calendar", "date"), ("date", "date"), ("month", "date"),
     ("notif", "notice"), ("notice", "notice"), ("alert", "notice"), ("toast", "notice"),
@@ -68,7 +69,8 @@ def frame_items(frame: dict | None) -> dict:
                 if isinstance(v, list) and len(v) >= 2 and all(isinstance(x, (str, dict)) for x in v):
                     texts = [_txt(x) for x in v]
                     if sum(1 for x in texts if x) >= 2 and k not in ("frames",):
-                        return {"noun": noun_for(t or typ or k), "texts": texts}   # the block's type first, as ITEM_JS does
+                        n = noun_for(t or typ)
+                        return {"noun": n if n != "item" else noun_for(k), "texts": texts}   # the block's type first, then the list's name
                 r = walk(v, t or typ)
                 if r:
                     return r
@@ -100,7 +102,7 @@ ITEM_JS = r"""(rules) => {
   const used = {};
   const tagSet = (set) => {
     const p = set[0].parentElement, t = typeOf(p), cls = e => e.className && e.className.baseVal === undefined ? e.className : '';
-    let n = t ? noun(t) : noun(cls(p) + ' ' + cls(set[0]));   // the block's type first (the storyboard CSV reads the same type from the spec) used[n] = (used[n] || 0) + 1; if (used[n] > 1) n = n + used[n];
+    let n = t ? noun(t) : 'item'; if (n === 'item') n = noun(cls(p) + ' ' + cls(set[0]));   // the block's type first (the storyboard CSV reads the same type from the spec) used[n] = (used[n] || 0) + 1; if (used[n] > 1) n = n + used[n];
     set.forEach((el, i) => { el.dataset.item = n + '-' + (i + 1); });
   };
   const sets = [];
@@ -116,6 +118,18 @@ ITEM_JS = r"""(rules) => {
   sets.forEach(tagSet);
   const h = [...root.querySelectorAll('.heading, .title, h1, h2, [data-zo-t="heading"], [data-layer-type="heading"]')].find(e => !skip(e) && vis(e) && !e.closest('[data-item]') && (e.innerText || '').trim());
   if (h) h.dataset.item = 'heading';
+  /* each piece made of several layers (a list row: its badge, icon and words) becomes one group in the PSD, named by its
+     words, so Animate moves it as one; not where the person made their own groups */
+  const own = '[data-psd-group], [data-psd-merge]', names = new Set();
+  sets.flat().forEach(el => {
+    if (el.closest(own) || el.querySelector(own)) return;
+    const parts = [...el.querySelectorAll('*')].filter(x => !x.ownerSVGElement && x.tagName !== 'BR' && vis(x)).length;
+    if (parts < 2) return;
+    const c = el.cloneNode(true); c.querySelectorAll('svg, style, script').forEach(x => x.remove());   // its words, not an icon's
+    let nm = (c.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 32) || el.dataset.item;
+    if (names.has(nm)) nm = nm + ' (' + el.dataset.item + ')'; names.add(nm);
+    el.dataset.psdGroup = nm;
+  });
   return document.querySelectorAll('[data-item]').length;
 }"""
 

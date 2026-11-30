@@ -25,7 +25,7 @@ const IC = {
   doc: '<path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3M6 8.5h4M6 11h4"/>', wave: '<path d="M2.5 8h1M5 5.5v5M7.5 3v10M10 5.5v5M12.5 7.5v1"/>',
   upload: '<path d="M8 10.5v-8M4.5 6L8 2.5 11.5 6M3 13.5h10"/>', play: '<path d="M5.5 3.8l6.5 4.2-6.5 4.2z" fill="currentColor" stroke="none"/>', pause: '<path d="M5.5 4v8M10.5 4v8"/>',
   clock: '<circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/>', hash: '<path d="M6 2.5L5 13.5M11 2.5l-1 11M2.5 6h11M2 10h11"/>', video: '<rect x="2" y="3.5" width="9" height="9" rx="1.5"/><path d="M11 7l3-2v6l-3-2"/>',
-  status: '<circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="1.5" fill="currentColor"/>', folder: '<path d="M2.5 4.5h4l1.5 1.5h5.5v6.5h-11z"/>', sparkle: '<path d="M8 2.5v3M8 10.5v3M2.5 8h3M10.5 8h3M4.2 4.2l1.8 1.8M10 10l1.8 1.8M11.8 4.2L10 6M6 10l-1.8 1.8"/>', merge: '<rect x="2.5" y="2.5" width="7" height="7" rx="1.2"/><rect x="6.5" y="6.5" width="7" height="7" rx="1.2"/>', fwd: '<rect x="5.5" y="2.5" width="8" height="8" rx="1.2"/><path d="M2.5 6v7.5H10"/>', sendback: '<rect x="2.5" y="5.5" width="8" height="8" rx="1.2"/><path d="M6 2.5h7.5V10"/>', find: '<rect x="2" y="2" width="12" height="12" rx="2" stroke-dasharray="2 2"/><rect x="5" y="5" width="6" height="6" rx="1"/>', tag: '<path d="M2.5 2.5h5l6 6-5 5-6-6z"/><circle cx="5.5" cy="5.5" r=".8"/>',
+  status: '<circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="1.5" fill="currentColor"/>', folder: '<path d="M2.5 4.5h4l1.5 1.5h5.5v6.5h-11z"/>', ungroup: '<rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/><path d="M9.5 2.5h4v4M2.5 9.5v4h4" stroke-dasharray="1.6 1.6"/>', imported: '<path d="M8 2.5v7M5 6.5l3 3 3-3"/><path d="M2.5 10.5v3h11v-3"/>', sparkle: '<path d="M8 2.5v3M8 10.5v3M2.5 8h3M10.5 8h3M4.2 4.2l1.8 1.8M10 10l1.8 1.8M11.8 4.2L10 6M6 10l-1.8 1.8"/>', merge: '<rect x="2.5" y="2.5" width="7" height="7" rx="1.2"/><rect x="6.5" y="6.5" width="7" height="7" rx="1.2"/>', fwd: '<rect x="5.5" y="2.5" width="8" height="8" rx="1.2"/><path d="M2.5 6v7.5H10"/>', sendback: '<rect x="2.5" y="5.5" width="8" height="8" rx="1.2"/><path d="M6 2.5h7.5V10"/>', find: '<rect x="2" y="2" width="12" height="12" rx="2" stroke-dasharray="2 2"/><rect x="5" y="5" width="6" height="6" rx="1"/>', tag: '<path d="M2.5 2.5h5l6 6-5 5-6-6z"/><circle cx="5.5" cy="5.5" r=".8"/>',
   layers: '<path d="M8 2.5l5.5 3L8 8.5l-5.5-3z"/><path d="M2.5 8.5L8 11.5l5.5-3"/>', file: '<path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/>',
   text: '<path d="M3.5 4h9M8 4v8.5"/>', picture: '<rect x="2.5" y="3" width="11" height="10" rx="1.5"/><path d="M2.8 11l3.2-3 2.5 2.3 1.8-1.6 3 2.6"/><circle cx="10.5" cy="6" r="1"/>',
   table: '<rect x="2.5" y="3" width="11" height="10" rx="1.2"/><path d="M2.5 6.3h11M2.5 9.6h11M6.5 3v10"/>', chart: '<path d="M3 13V3M3 13h10"/><path d="M5 10.5l2.5-3 2 1.5L13 5"/>',
@@ -531,14 +531,34 @@ function laSteps() { const q = (QS.get('steps') || '').split(',').filter(k => ST
 function projectSteps(empty) {
   const made = !empty && studioFrames().length > 0, st = laSteps();
   const done = new Set((QS.get('done') || '').split(',').filter(Boolean)); if (made) done.add('graphics'); if (empty) done.clear();
-  return `<div class="nx-steps">${st.map((k, i) => `<button class="nx-step${k === 'graphics' ? ' on' : ''}${done.has(k) ? ' done' : ''}" data-stage="${k}"><i>${done.has(k) ? '✓' : i + 1}</i>${STEP_NAMES[k]}</button>${i < st.length - 1 ? I('chev') : ''}`).join('')}</div>`;
+  return `<div class="nx-steps">${st.map((k, i) => `<button class="nx-step${k === 'graphics' ? ' on' : ''}${done.has(k) ? ' done' : ''}" data-stage="${k}" ${k === 'graphics' ? 'aria-current="step"' : ''}><i>${done.has(k) ? I('check') : i + 1}</i><b>${STEP_NAMES[k]}</b></button>${i < st.length - 1 ? '<span class="nx-slink"></span>' : ''}`).join('')}</div>`;   // the same steps as on Animate and Edit on video
 }
 /* Import graphics (a project inside LA Studio): pictures, a folder, HTML or a zip, picked in LA Studio; each becomes a PSD for Animate */
 const laImported = () => Math.max(0, +(QS.get('imported') || 0));   // graphics imported in LA Studio (not made here): a way back to them
-const laImportBtn = () => (gsSteps() && QS.get('steps') && laImported() ? `<button class="nx-btn ghost" data-lapsd data-tip="The graphics imported in LA Studio, as layered PSDs" class="tip-l">${I('layers')}Imported graphics (${laImported()})</button>` : '') + (gsSteps() && QS.get('steps') ? `<button class="nx-btn ghost" data-laimport data-tip="Graphics you already have: each becomes a layered PSD, ready in Animate" class="tip-l">${I('upload')}Import graphics</button>` : '');
+const laImportBtn = () => (gsSteps() && QS.get('steps') && laImported() ? `<button class="nx-btn ghost" data-lapsd data-tip="Graphics imported earlier in LA Studio's Layers, as PSDs" class="tip-l">${I('layers')}Earlier imports (${laImported()})</button>` : '')
+  + (typeof P !== 'undefined' && P ? `<button class="nx-btn ghost" data-laimport data-tip="Graphics you already have (Claude HTML, a ZIP of them, PNG / JPG, layered PSD): each becomes a frame here, edited like the others" class="tip-l">${I('upload')}Import graphics</button>` : '');
+/* Import graphics: the files become frames of this video (after the last one), shown and edited here like the
+   generated ones; marked Imported. Also by dropping files on the frames. */
+function laImport() {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.multiple = true;
+  inp.accept = '.html,.htm,.zip,.png,.jpg,.jpeg,.webp,.psd,image/png,image/jpeg,image/webp,application/zip,text/html';
+  inp.onchange = () => { if (inp.files.length) importFiles([...inp.files]); };
+  inp.click();
+}
+async function importFiles(files) {
+  if (!P) return; const fd = new FormData(); files.forEach(f => fd.append('files', f, f.name));
+  setWorkspaceLoading(true, `Importing ${files.length === 1 ? files[0].name : files.length + ' files'}…`);
+  let j; try { const r = await fetch(`/api/projects/${P.id}/import`, { method: 'POST', body: fd }); j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.detail || 'Those files could not be imported'); }
+  catch (e) { setWorkspaceLoading(false); return toast(e.message || String(e), { err: true }); }
+  setWorkspaceLoading(false);
+  const ids = j.new_ids || []; delete j.new_ids; const skipped = j.skipped || []; delete j.skipped;
+  P = j; if (ids[0]) { selectedFrameId = ids[0]; S.phSel = null; }
+  S.strip = S.strip || 'strip'; render();
+  try { laPost('changed', {}).catch(() => {}); } catch (_) {}
+  toast(`Imported ${ids.length} graphic${ids.length === 1 ? '' : 's'}: open ${ids.length === 1 ? 'it' : 'one'} with Edit layers to group its layers${skipped.length ? ` · skipped ${skipped.length} (${skipped.slice(0, 2).join('; ')})` : ''}`);
+}
 const toAnimate = () => !!QS.get('steps') && !laSteps().includes('psd');   // LA Studio with three steps: frames go to Animate; an older one: Make Layers
 const SEND = () => toAnimate() ? 'Send to Animate' : 'Make Layers';
-function laImport() { laPost('import', {}).catch(() => laPost('skip', {}).catch(() => toast('Open this video inside LA Studio to import graphics.', { err: true }))); }
 function bindTop(m) {
   m.querySelector('[data-laimport]')?.addEventListener('click', laImport);
   m.querySelectorAll('[data-lapsd]').forEach(b => b.addEventListener('click', () => laPost('stage', { stage: 'psd' }).catch(() => {})));
@@ -822,6 +842,7 @@ async function fillPictures(redo) {
 
 /* ---------------- frames page (B11) ---------------- */
 function frameType(fr) {
+  if (fr?.imported) return 'Imported';
   const m = String(fr?.mode || '').toLowerCase(), t = String(fr?.type || '').toLowerCase();
   if (isZ1Hindi()) return t === 'title' || t === 'word' ? 'Big word' : 'Scene';
   if (/^ost|bigword|big_word|punch|word$/.test(m) || /bigword|big_word|punch/.test(t)) return 'Big word';
@@ -942,6 +963,9 @@ function framesView() {
   const nLines = G.list.reduce((n, g) => n + g.lines.length, 0);
   const head = G.kind === 'transcript' ? 'VO transcript' : G.kind === 'script' ? 'Voiceover script' : 'Storyboard';
   const ver = id => frameVer[id] || 0;
+  const ids = new Set(studioFrames().map(f => String(f.id)));
+  const fsel = S.fsel = new Set([...(S.fsel || [])].filter(id => ids.has(id)));   // frames picked with ⌘ / ⇧ click (sent or exported together)
+  const fselBar = () => fsel.size ? `<div class="nx-fselbar"><b>${fsel.size} frame${fsel.size === 1 ? '' : 's'} picked</b><span class="nx-sp"></span>${EMBED ? `<button class="nx-btn primary sm" data-fsend>${toAnimate() ? `Send ${fsel.size} to Animate` : `Make layers of ${fsel.size}`}</button>` : ''}<button class="nx-ib" data-fselx aria-label="Clear" data-tip="Clear the picked frames">${I('x')}</button></div>` : '';
   const thumb = (x, w = 320) => x.f ? `<img loading="lazy" alt="" src="${thumbUrl(P.id, x.f.id, ver(x.f.id) + '_' + Math.round(P.updated_at || 0), w)}" onerror="this.style.visibility='hidden'">` : '';
   const grp = (g, i) => { if (g.x.todo) return tkTodoHTML(g); if (G.tk) i = its.indexOf(g.x); const x = g.x, on = i === si; return `<div class="nx-grp${on ? ' on' : ''}${x.ph ? ' todo' : ''}${x.f?.tk_from ? ' nx-tkf' : ''}" data-pick="${i}"><div class="nx-gh"><span class="nx-gth${x.ph ? ' nx-shim' : ''}">${thumb(x, 160)}</span><b>Frame ${x.i + 1}</b>${x.ph ? '<span class="nx-gt dash">To generate</span>' : `<span class="nx-gt">${E(frameType(x.f))}</span>`}</div>${g.lines.map(l => `<p class="nx-ln"><time>${l.t != null ? mmss(l.t) : ''}</time><span>${E(l.text)}</span></p>`).join('')}</div>`; };
   const pdfRow = pdfOn() ? `<div class="nx-src"><span class="nx-pdfic">${PDFIC}</span><div class="tx"><b>${E((P.storyboard_pdf_name || P.look?.storyboard_pdf_name || 'Storyboard').replace(/\.pdf$/i, ''))}</b><small>Storyboard PDF</small></div><button class="nx-ib" data-repdf data-tip="Replace the storyboard PDF" class="tip-l">${I('pencil')}</button></div>` : '';
@@ -949,16 +973,16 @@ function framesView() {
   const cap = cur ? (() => { const tm = times[si] || {}; const range = tm.s != null ? `${mmss(tm.s)}${tm.e != null ? '–' + mmss(tm.e) : ''}` : ''; const note = cur.f ? sbForFrame(cur.f.id, P.storyboard) : ''; return `<b>Frame ${cur.i + 1}</b><span>${[range, cur.f ? frameType(cur.f) : 'To generate'].filter(Boolean).join(' · ')}</span>${note && !/^No storyboard line/.test(note) ? `<span class="nx-note" data-tip="${E(note.slice(0, 420))}">${I('info')}</span>` : ''}<span class="of">${si + 1} of ${its.length}</span>`; })() : '';
   const bigInner = !cur ? '' : cur.ph ? (genFor(P.id) ? `<div class="nx-ph0 nx-loading"><span class="nx-spin" aria-hidden="true"></span><b id="nxGenHead">${S.gen.kind === 'script' && !S.gen.written ? 'Writing the storyboard…' : `Making frame ${cur.i + 1}…`}</b><span id="nxGenMsg">${E(S.gen.msg || '')}</span><small>This can take a few minutes. You can keep working; frames appear here as they are ready.</small><button class="nx-btn ghost" data-stopgen style="margin-top:6px">${I('x')}Stop generating</button></div>` : `<div class="nx-ph0"><b>This frame isn't generated yet</b>Click <i>Generate next 10 frames</i> below to see it here.</div>`) : `<iframe id="nxBigFr" title="Frame ${cur.i + 1}" src="/preview/${P.id}/${encodeURIComponent(cur.f.id)}?v=${ver(cur.f.id)}"></iframe>`;
   const stage = S.strip === 'grid'
-    ? `<div class="nx-allg">${its.map((x, i) => `<button class="nx-gcard${i === si ? ' on' : ''}" data-pick="${i}"><span class="im${x.ph ? ' nx-shim' : ''}">${thumb(x)}</span><span><b>Frame ${x.i + 1}</b> · ${x.f ? E(frameType(x.f)) : 'To generate'}</span></button>`).join('')}</div>`
+    ? `<div class="nx-allg">${its.map((x, i) => `<div class="nx-gcard${i === si ? ' on' : ''}${x.f && fsel.has(String(x.f.id)) ? ' sel' : ''}" data-pick="${i}" role="button" tabindex="0"><span class="im${x.ph ? ' nx-shim' : ''}">${thumb(x)}${x.f?.imported ? `<span class="nx-impb">${I('imported')}Imported</span>` : ''}${x.f ? `<span class="nx-gck" aria-hidden="true">${I('check')}</span><button class="nx-gopen" data-gopen="${i}" data-tip="Edit layers of this frame (or double-click it)">${I('pencil')}Edit</button>` : ''}</span><span><b>Frame ${x.i + 1}</b> · ${x.f ? E(frameType(x.f)) : 'To generate'}</span></div>`).join('')}</div>${fselBar()}`
     : `<div class="nx-bigw" id="nxBigW"><div class="nx-col"><div class="nx-tools" id="nxTools"><button class="nx-ib" id="nxUndo" data-undo data-tip="Undo">${I('undo')}</button><button class="nx-ib" id="nxRedo" data-redo data-tip="Redo">${I('redo')}</button><span class="sep"></span><button class="nx-btn dark" data-edit ${cur?.f ? '' : 'disabled'} data-tip="${E(editTip())}">${I('pencil')}Edit layers</button><span class="sep"></span><button class="nx-ib" data-zoom="-1" data-tip="Zoom out">${I('minus')}</button><button class="fit" data-zoom="0" data-tip="Fit the frame">Fit</button><button class="nx-ib" data-zoom="1" data-tip="Zoom in">${I('plus')}</button></div>
        ${S.banner ? `<div class="nx-banner ${S.banner.cls}">${E(S.banner.text)}</div>` : ''}
        <div class="nx-big" id="nxBig">${bigInner}</div><div class="nx-cap" id="nxCap">${cap}</div></div></div>
        <button class="nx-nav l" data-step="-1" ${si > 0 ? '' : 'disabled'} aria-label="Previous frame" data-tip="Previous frame">${I('back')}</button><button class="nx-nav r" data-step="1" ${si < its.length - 1 ? '' : 'disabled'} aria-label="Next frame" data-tip="Next frame">${I('chev')}</button>`;
-  m.innerHTML = `<div class="nx-top">${topLeftHTML()}<span class="nx-sp"></span><div class="nx-topr" style="display:flex;gap:8px;align-items:center">${laImportBtn()}${exportSplit()}${EMBED ? `<div class="nx-split"><button class="nx-btn primary" id="laSendBtn" data-layers ${studioFrames().length ? '' : 'disabled'} data-tip="${toAnimate() ? 'Every frame goes to Animate as a layered PSD' : 'LA Studio turns every frame into a layered PSD'}" class="tip-l">${SEND()}</button><button class="nx-btn primary car" data-layersmenu ${studioFrames().length ? '' : 'disabled'} aria-label="${SEND()}: only some frames" data-tip="Only some frames" class="tip-l">${I('down')}</button></div>` : ''}<button class="nx-ib" data-vmore aria-label="More" data-tip="More" class="tip-l">${I('more')}</button></div></div>
+  m.innerHTML = `<div class="nx-top">${topLeftHTML()}<span class="nx-sp"></span><div class="nx-topr" style="display:flex;gap:8px;align-items:center">${laImportBtn()}${exportSplit()}${EMBED ? `<div class="nx-split"><button class="nx-btn primary" id="laSendBtn" data-layers ${studioFrames().length ? '' : 'disabled'} data-tip="${fsel.size ? 'The picked frames go to Animate as layered PSDs' : toAnimate() ? 'Every frame goes to Animate as a layered PSD (⌘ / ⇧ click frames to send only some)' : 'LA Studio turns every frame into a layered PSD'}" class="tip-l">${fsel.size ? (toAnimate() ? `Send ${fsel.size} to Animate` : `Make layers of ${fsel.size}`) : SEND()}</button><button class="nx-btn primary car" data-layersmenu ${studioFrames().length ? '' : 'disabled'} aria-label="${SEND()}: only some frames" data-tip="Only some frames" class="tip-l">${I('down')}</button></div>` : ''}<button class="nx-ib" data-vmore aria-label="More" data-tip="More" class="tip-l">${I('more')}</button></div></div>
   <div class="nx-row" style="--lw:${S.lw}px">
     ${leftOn ? `<div class="nx-pan nx-left"><div class="nx-ph"><b>${head}</b><small>${nLines} lines · ${its.length} frames</small><button class="nx-ib" data-escript data-tip="Edit script">${I('pencil')}</button></div>${pdfRow}<div class="nx-lines" id="nxLines">${G.list.map(grp).join('')}</div><span class="nx-resz" data-resz></span></div>` : ''}
     <div class="nx-pan nx-mid"><div class="nx-stage"><div class="nx-vsw"><div class="nx-view"><button class="${S.strip === 'strip' ? 'on' : ''}" data-strip="strip" data-tip="One frame">${I('strip')}</button><button class="${S.strip === 'grid' ? 'on' : ''}" data-strip="grid" data-tip="All frames" class="tip-l">${I('grid')}</button></div></div>${stage}</div>
-    ${S.strip === 'grid' ? '' : `<div class="nx-film" id="nxFilm">${its.map((x, i) => `<button class="nx-fth${i === si ? ' on' : ''}${x.ph ? ' nx-shim' : ''}" data-pick="${i}" aria-label="Frame ${x.i + 1}">${thumb(x, 280)}<i>${x.i + 1}</i></button>`).join('')}</div>`}</div>
+    ${S.strip === 'grid' ? '' : `<div class="nx-film" id="nxFilm">${its.map((x, i) => `<button class="nx-fth${i === si ? ' on' : ''}${x.ph ? ' nx-shim' : ''}${x.f && fsel.has(String(x.f.id)) ? ' sel' : ''}" data-pick="${i}" aria-label="Frame ${x.i + 1}${x.f?.imported ? ' (imported)' : ''}">${thumb(x, 280)}<i>${x.i + 1}</i>${x.f?.imported ? `<span class="nx-impb" data-tip="Imported: ${E(x.f.imported.name || '')}">${I('imported')}</span>` : ''}</button>`).join('')}</div>`}</div>
   </div>
   <div class="nx-dock" id="nxDock"></div>
   <input type="file" id="nxPdfIn" accept="application/pdf,.pdf" hidden>`;
@@ -975,10 +999,24 @@ function framesView() {
     const tsk = t.closest('[data-tkskip]'); if (tsk) { const [a, b] = tsk.dataset.tkskip.split('-').map(Number); return tkSetSkip(a, b, true); }
     const tus = t.closest('[data-tkunskip]'); if (tus) { const [a, b] = tus.dataset.tkunskip.split('-').map(Number); return tkSetSkip(a, b, false); }
     const tex = t.closest('[data-tkexp]'); if (tex) { const a = +tex.dataset.tkexp; if (tkOpen.has(a)) tkOpen.delete(a); else tkOpen.add(a); return render(); }
-    const pk = t.closest('[data-pick]'); if (pk) return pick(+pk.dataset.pick);
+    const go = t.closest('[data-gopen]'); if (go) { const x = its[+go.dataset.gopen]; return x?.f && openEditMode(x.f.id); }
+    if (t.closest('[data-fselx]')) { S.fsel = new Set(); return render(); }
+    if (t.closest('[data-fsend]')) return makeLayers(studioFrames().map(f => String(f.id)).filter(id => fsel.has(id)));
+    const pk = t.closest('[data-pick]');
+    if (pk && (e.metaKey || e.ctrlKey || e.shiftKey)) {      // ⌘-click adds / removes a frame, ⇧-click picks the run from the last one
+      const i = +pk.dataset.pick, x = its[i]; if (!x?.f) return;
+      const id = String(x.f.id);
+      if (e.shiftKey) { const from = S.fAnchor ?? si, a = Math.min(from, i), b = Math.max(from, i); its.slice(a, b + 1).forEach(y => y.f && fsel.add(String(y.f.id))); return render(); }
+      if (!fsel.size && cur?.f && String(cur.f.id) !== id) fsel.add(String(cur.f.id));     // the frame you were on counts as the first pick
+      fsel.has(id) ? fsel.delete(id) : fsel.add(id);
+      S.fAnchor = i; return render();
+    }
+    if (pk) { const i = +pk.dataset.pick, now = Date.now();
+      if (S.lastPick && S.lastPick.i === i && now - S.lastPick.t < 450 && pk.matches('.nx-gcard, .nx-fth')) { S.lastPick = null; const x = its[i]; return x?.f && openEditMode(x.f.id); }   // double-click a frame: it opens for editing (the grid redraws between the clicks)
+      S.lastPick = { i, t: now }; S.fAnchor = i; if (fsel.size) S.fsel = new Set(); if (i === si && !fsel.size) return; return pick(i); }
     const st = t.closest('[data-step]'); if (st) return pick(si + +st.dataset.step);
     const sw = t.closest('[data-strip]'); if (sw) { S.strip = sw.dataset.strip; ls.set('nx.strip', S.strip); return render(); }
-    const z = t.closest('[data-zoom]'); if (z) { const d = +z.dataset.zoom; S.zoom = d ? Math.max(0.4, Math.min(2.5, S.zoom * (d > 0 ? 1.2 : 1 / 1.2))) : 1; return fitBig(); }
+    const z = t.closest('[data-zoom]'); if (z) { const d = +z.dataset.zoom; S.zoom = d ? Math.max(0.4, Math.min(4, S.zoom * (d > 0 ? 1.2 : 1 / 1.2))) : 1; return fitBig(); }
     if (t.closest('[data-edit]')) return cur?.f && openEditMode(cur.f.id);
     if (t.closest('[data-undo]')) return undoFrameEdit();
     if (t.closest('[data-redo]')) return redoFrameEdit();
@@ -986,10 +1024,14 @@ function framesView() {
     if (t.closest('[data-repdf]')) return q1('#nxPdfIn').click();
     if (t.closest('[data-expall]')) return exp();
     if (t.closest('[data-expmenu]')) return menu(t.closest('[data-expmenu]'), [{ label: 'Export this frame', icon: 'frame', disabled: !cur?.f, run: () => expFrame() }, { label: 'Export all frames', icon: 'frames', run: () => exp() }, { label: 'Export storyboard CSV', icon: 'download', run: () => downloadStoryboardCsv() }, ...(isZoProduct(P.theme) ? [{ label: 'Export all as layered files (Bulletin)', icon: 'frames', run: () => exp({ bulletin: true }) }] : [])]);
-    if (t.closest('[data-layers]')) return makeLayers();
+    if (t.closest('[data-layers]')) return fsel.size ? makeLayers(studioFrames().map(f => String(f.id)).filter(id => fsel.has(id))) : makeLayers();
     if (t.closest('[data-layersmenu]')) { const n = studioFrames().length; return menu(t.closest('[data-layersmenu]'), [{ label: cur?.f ? `This frame (Frame ${cur.i + 1})` : 'This frame', icon: 'frame', disabled: !cur?.f, run: () => makeLayers([String(cur.f.id)]) }, { label: 'Choose frames…', icon: 'check', run: chooseLayerFrames }, '-', { label: `All ${n} frames`, icon: 'frames', run: () => makeLayers() }, ...(toAnimate() ? ['-', { label: cur?.f ? `Open Frame ${cur.i + 1} in Photoshop` : 'Open this frame in Photoshop', icon: 'layers', disabled: !cur?.f, run: () => makeLayers([String(cur.f.id)], { photoshop: true }) }, { label: `Open all ${n} frames in Photoshop`, icon: 'layers', run: () => makeLayers(studioFrames().map(f => String(f.id)), { photoshop: true }) }] : [])]); }
     if (t.closest('[data-vmore]')) return videoMenu(t.closest('[data-vmore]'));
   };
+  const mid = q1('.nx-mid');
+  if (mid) { mid.addEventListener('dragover', e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); mid.classList.add('nx-dropf'); } });
+    mid.addEventListener('dragleave', e => { if (!mid.contains(e.relatedTarget)) mid.classList.remove('nx-dropf'); });
+    mid.addEventListener('drop', e => { mid.classList.remove('nx-dropf'); const fs = [...(e.dataTransfer?.files || [])]; if (!fs.length) return; e.preventDefault(); importFiles(fs); }); }
   q1('#nxPdfIn').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) { if (!/pdf$/i.test(f.type) && !/\.pdf$/i.test(f.name)) return toast("That file couldn't be used (PDF only)", { err: true }); await addFile(f); } };
   const rz = q1('[data-resz]');
   if (rz) rz.onpointerdown = e => {
@@ -1005,6 +1047,44 @@ function framesView() {
     S.banner = null; render();
   }
 }
+/* pinch on the trackpad (or ⌘ / Ctrl + scroll) zooms the frame where the pointer is, in the frames view and in Edit layers,
+   as in LA Studio's Layers; zoomed in, a two-finger scroll moves the frame around. Works over the frame itself too. */
+const ZMIN = 0.4, ZMAX = 4;
+function wheelZoomEdit(e, fx, fy) {          // fx, fy: the point under the pointer in frame pixels
+  const vp = q1('#canvasEditViewport'); if (!vp) return;
+  if (e.ctrlKey || e.metaKey) {
+    e.preventDefault();
+    const z0 = window.nxZoom || 1, z1 = Math.max(ZMIN, Math.min(ZMAX, z0 * Math.exp(-e.deltaY * 0.01))); if (z1 === z0) return;
+    const r = vp.getBoundingClientRect(), px = stageView.ox + fx * stageView.s, py = stageView.oy + fy * stageView.s;
+    window.nxZoom = z1; fitCanvasEdit();          // then put the same point back under the pointer
+    const pan = window.nxPan || (window.nxPan = { x: 0, y: 0 }); pan.x += px - (stageView.ox + fx * stageView.s); pan.y += py - (stageView.oy + fy * stageView.s); void r;
+    fitCanvasEdit();
+  } else if ((window.nxZoom || 1) > 1) {
+    e.preventDefault(); const pan = window.nxPan || (window.nxPan = { x: 0, y: 0 }); pan.x -= e.deltaX; pan.y -= e.deltaY; fitCanvasEdit();
+  }
+}
+function bindEditWheel() {
+  const vp = q1('#canvasEditViewport');
+  if (vp && !vp._nxWheel) { vp._nxWheel = true;
+    vp.addEventListener('wheel', e => { const r = vp.getBoundingClientRect(); wheelZoomEdit(e, (e.clientX - r.left - stageView.ox) / stageView.s, (e.clientY - r.top - stageView.oy) / stageView.s); }, { passive: false }); }
+  const d = frameDoc();
+  if (d && !d._nxWheel) { d._nxWheel = true; d.addEventListener('wheel', e => wheelZoomEdit(e, e.clientX, e.clientY), { passive: false }); }
+}
+function bindBigWheel() {
+  const wrap = q1('#nxBigW'); if (!wrap) return;
+  const zoomAt = (e, cx, cy) => {
+    if (!(e.ctrlKey || e.metaKey)) return; e.preventDefault();
+    const big = q1('#nxBig'); if (!big) return; const r = big.getBoundingClientRect(), fx = (cx - r.left) / r.width, fy = (cy - r.top) / r.height;
+    const z = Math.max(ZMIN, Math.min(ZMAX, S.zoom * Math.exp(-Math.max(-50, Math.min(50, e.deltaY)) * 0.01)));   /* a wheel notch: ×1.65; a pinch: small steps */ if (z === S.zoom) return; S.zoom = z; fitBig();
+    const r2 = big.getBoundingClientRect(); wrap.scrollLeft += r2.left + fx * r2.width - cx; wrap.scrollTop += r2.top + fy * r2.height - cy;
+  };
+  if (!wrap._nxWheel) { wrap._nxWheel = true; wrap.addEventListener('wheel', e => zoomAt(e, e.clientX, e.clientY), { passive: false }); }
+  const f = q1('#nxBigFr'); let d = null; try { d = f && f.contentDocument; } catch (_) {}
+  if (d && !d._nxWheel && d.readyState !== 'uninitialized') { d._nxWheel = true;
+    d.addEventListener('wheel', e => { const r = f.getBoundingClientRect(), s = r.width / (parseFloat(f.style.width) || r.width); zoomAt(e, r.left + e.clientX * s, r.top + e.clientY * s);
+      if (!(e.ctrlKey || e.metaKey) && S.zoom > 1) { e.preventDefault(); wrap.scrollLeft += e.deltaX; wrap.scrollTop += e.deltaY; } }, { passive: false }); }
+  if (f && !f._nxWheelLoad) { f._nxWheelLoad = true; f.addEventListener('load', () => setTimeout(bindBigWheel, 0)); }
+}
 function fitBig() {
   const wrap = q1('#nxBigW'), big = q1('#nxBig'); if (!wrap || !big) return;
   const { w, h } = themeCanvas(P.theme);
@@ -1016,6 +1096,7 @@ function fitBig() {
   const f = q1('#nxBigFr'); if (f) { f.style.width = w + 'px'; f.style.height = h + 'px'; f.style.transform = `scale(${s})`; }
   const cap = q1('#nxCap'); if (cap) cap.style.width = Math.min(W, Math.round(w * s)) + 'px';
   wrap.style.overflow = S.zoom > 1 ? 'auto' : 'hidden';
+  bindBigWheel();
 }
 addEventListener('resize', () => { if (typeof P !== 'undefined' && P && !editModeOpen) fitBig(); });   // (a resize while the page is still loading: P is not there yet)
 function updateDock() {
@@ -1194,6 +1275,12 @@ addEventListener('keydown', e => {            // edit mode: ⌘G groups the pick
   const a = document.activeElement; if (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
   if ((S.lsel?.size || 0) >= 2) { e.preventDefault(); groupPicked(); }
 });
+addEventListener('keydown', e => {            // ⌘⇧G ungroups the group of the picked layer (as in Photoshop / Figma)
+  if (!editModeOpen || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'g' || !e.shiftKey) return;
+  const a = document.activeElement; if (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
+  const el = selectedCanvasLayer && inspEl(selectedCanvasLayer), g = el ? (el.dataset.psdMerge ? 'm:' + el.dataset.psdMerge : el.dataset.psdGroup ? 'g:' + el.dataset.psdGroup : '') : '';
+  e.preventDefault(); if (g) ungroup(g); else toast('Pick a layer that is in a group, then ⌘⇧G ungroups it');
+});
 addEventListener('keydown', e => {            // ⌘E merges the picked layers (as in Photoshop)
   if (!editModeOpen || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'e' || e.shiftKey) return;
   const a = document.activeElement; if (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
@@ -1272,7 +1359,8 @@ const nxRCL = function () {
   };
   /* groups (data-psd-group on the layers): one row each, its layers under it when open; they become one group in the PSD
      (Animate moves a group as one). ⌘ / ⇧ click picks several layers, then Group. */
-  const gOf = r => { const el = inspEl(r); if (el && isDecor(el)) return 'd:Decorations'; if (/^locked:/.test(r.mfPath || '')) return ''; return !el ? '' : el.dataset.psdMerge ? 'm:' + el.dataset.psdMerge : el.dataset.psdGroup ? 'g:' + el.dataset.psdGroup : ''; };
+  const decoFlat = decoFlatSet().has(P.id + ':' + selectedFrameId);     // the kit's decorations shown one by one (Ungroup on their row)
+  const gOf = r => { const el = inspEl(r); if (el && isDecor(el) && !decoFlat) return 'd:Decorations'; if (/^locked:/.test(r.mfPath || '')) return ''; return !el ? '' : el.dataset.psdMerge ? 'm:' + el.dataset.psdMerge : el.dataset.psdGroup ? 'g:' + el.dataset.psdGroup : ''; };
   const seen = new Set(), keys = new Set(rows.map(r => r.idx + '|' + (r.mfPath || '')));
   S.lsel = new Set([...(S.lsel || [])].filter(k => keys.has(k)));
   const sel = S.lsel, selBar = sel.size >= 2 ? `<div class="nx-lselbar"><b>${sel.size} picked</b><span class="nx-sp"></span><button class="nx-tbtn" data-lgroup data-tip="Group them (⌘G): one group in the PSD, animated as one">${I('folder')}Group</button><button class="nx-tbtn" data-lmerge data-tip="Merge them (⌘E): one layer in the PSD">${I('merge')}Merge</button><button class="nx-ib" data-lselhide aria-label="Hide or show them" data-tip="Hide / show them">${I('eye')}</button><button class="nx-ib nx-trash" data-lseldel aria-label="Delete them" data-tip="Delete them">${I('trash')}</button><button class="nx-ib" data-lselx aria-label="Clear" data-tip="Clear the picked layers">${I('x')}</button></div>`
@@ -1286,13 +1374,13 @@ const nxRCL = function () {
       if (seen.has(g)) return ''; seen.add(g);
       const open = (S.gopen || (S.gopen = new Set())).has(g), allHid = deco.every(x => inspEl(x)?.dataset.psdHidden);
       return `<div class="nx-lg deco${open ? ' open' : ''}" data-gname="${E(g)}"><button class="nx-ib sm" data-gchev aria-label="${open ? 'Close' : 'Open'}">${I('down')}</button><span class="gi">${I('sparkle')}</span><span class="nm"><b>Decorations</b><small>${deco.length} kit ${deco.length === 1 ? 'shape' : 'shapes'}</small></span>`
-        + `<button class="nx-ib" data-geye data-tip="${allHid ? 'Show' : 'Hide'} the decorations">${I(allHid ? 'eyeoff' : 'eye')}</button></div>`
+        + `<button class="nx-ib" data-geye data-tip="${allHid ? 'Show' : 'Hide'} the decorations">${I(allHid ? 'eyeoff' : 'eye')}</button><button class="nx-tbtn grey" data-gun data-tip="Show the decorations as separate layers">Ungroup</button></div>`
         + (open ? `<div class="nx-lgin">${deco.map(rowHTML).join('')}</div>` : '');
     }
     if (seen.has(g)) return ''; seen.add(g);
     const mem = rows.filter(x => gOf(x) === g), open = (S.gopen || (S.gopen = new Set())).has(g), allHid = mem.every(x => inspEl(x)?.dataset.psdHidden), mg = g.startsWith('m:');
-    return `<div class="nx-lg${open ? ' open' : ''}${mg ? ' merged' : ''}" data-gname="${E(g)}" draggable="true"><button class="nx-ib sm" data-gchev aria-label="${open ? 'Close' : 'Open'}">${I('down')}</button><span class="gi">${I(mg ? 'merge' : 'folder')}</span><span class="nm" data-gren data-tip="Double-click to rename"><b>${E(g.slice(2))}</b> <small>${mg ? 'merged · ' : ''}${mem.length} layers</small></span>
-      <button class="nx-ib" data-geye data-tip="${allHid ? 'Show' : 'Hide'} ${mg ? 'it' : 'the group'}" class="tip-l">${I(allHid ? 'eyeoff' : 'eye')}</button><button class="nx-tbtn grey" data-gun data-tip="${mg ? 'Unmerge: separate layers again' : 'Ungroup: the layers stay, the group goes'}">${mg ? 'Unmerge' : 'Ungroup'}</button></div>`
+    return `<div class="nx-lg${open ? ' open' : ''}${mg ? ' merged' : ''}" data-gname="${E(g)}" draggable="true"><button class="nx-ib sm" data-gchev aria-label="${open ? 'Close' : 'Open'}">${I('down')}</button><span class="gi">${I(mg ? 'merge' : 'folder')}</span><span class="nm" data-gren data-tip="Double-click to rename"><b>${E(g.slice(2))}</b> <small>${mg ? 'Merged' : 'Group'} · ${mem.length} layers</small></span>
+      <button class="nx-ib" data-geye data-tip="${allHid ? 'Show' : 'Hide'} ${mg ? 'it' : 'the group'}" class="tip-l">${I(allHid ? 'eyeoff' : 'eye')}</button><button class="nx-tbtn grey" data-gun data-tip="${mg ? 'Unmerge: separate layers again' : 'Ungroup (⌘⇧G): the layers stay, the group goes'}">${I('ungroup')}${mg ? 'Unmerge' : 'Ungroup'}</button></div>`
       + (open ? `<div class="nx-lgin">${mem.map(rowHTML).join('')}</div>` : '');
   }).join('');
   $$('.nx-ls', list).forEach(n => n.classList.toggle('sel', sel.has(n.dataset.key)));
@@ -1401,6 +1489,8 @@ function inspectorHTML(r, el, f) {
   const tx = sort === 'text' ? (tel.innerText ?? tel.textContent) : null;   // (an svg <text> has no innerText)
   const bw = parseFloat(bcs.borderTopWidth) || 0, bc = bw ? hex(bcs.borderTopColor) : '';
   let h = `<div class="nx-lsb nx-insp">`;
+  const gk = el.dataset.psdMerge ? 'm:' + el.dataset.psdMerge : el.dataset.psdGroup ? 'g:' + el.dataset.psdGroup : '';   // which group it is in, said plainly
+  h += `<div class="nx-ingrp${gk ? ' on' : ''}">${I(gk.startsWith('m:') ? 'merge' : 'folder')}<span>${gk ? `${gk.startsWith('m:') ? 'Merged into' : 'In group'} <b>${E(gk.slice(2))}</b>` : 'Not in a group: animates on its own'}</span>${gk ? `<button class="nx-tbtn grey" data-lgout data-tip="Take this layer out of the group">Take out</button>` : ''}</div>`;
   if (tx != null) h += `<span class="lab">Text</span><textarea data-ltext rows="${Math.min(4, tx.split('\n').length + 1)}" aria-label="Text">${E(tx)}</textarea>
     <span class="lab">Typography</span><div class="nx-irow"><select data-st="family" aria-label="Font">${fams.map(x => `<option${x === fam ? ' selected' : ''}>${E(x)}</option>`).join('')}</select><select data-st="weight" aria-label="Weight">${W.map(([v, n]) => `<option value="${v}"${v === wt ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
     <div class="nx-irow">${num('size', 'Size', parseFloat(cs.fontSize), 'px')}<div class="nx-seg sm" data-al>${['left', 'center', 'right'].map(a => `<button type="button" data-align="${a}" class="${al === a ? 'on' : ''}" aria-label="Align ${a}">${I('al' + a)}</button>`).join('')}</div></div>
@@ -1479,8 +1569,13 @@ async function layerHide(L) {
   let { L: L2, el } = await editableEl(L); if (!el) return;
   const hide = !el.dataset.psdHidden;
   if (hide) { el.dataset.psdHidden = '1'; el.style.visibility = 'hidden'; } else { delete el.dataset.psdHidden; el.style.visibility = ''; }
-  saveLayer(L2, el, hide ? 'Layer hidden' : 'Layer shown');
-  setTimeout(renderCanvasLayerList, 0);
+  saveLayer(L2, el, '');          // instant, like an eye in Photoshop: no message, saved quietly (⌘Z brings it back)
+  if (L2 !== L) return setTimeout(renderCanvasLayerList, 0);
+  eyeRow(q1(`.nx-ls[data-key="${CSS.escape(L.key)}"]`), hide);
+}
+function eyeRow(row, hide) {
+  if (!row) return; row.classList.toggle('hid', hide);
+  const b = row.querySelector(':scope > .nx-lsh [data-leye]'); if (b) { b.innerHTML = I(hide ? 'eyeoff' : 'eye'); b.dataset.tip = (hide ? 'Show' : 'Hide') + ' this layer'; b.setAttribute('aria-label', (hide ? 'Show' : 'Hide') + ' layer'); }
 }
 async function layerRename(L, name) {
   let { L: L2, el } = await editableEl(L); if (!el) return;
@@ -1662,6 +1757,7 @@ function bindLayerPanel() {
     const t = e.target, L = layerOf(t); if (!L) return;
     if (t.closest('[data-ldel]')) { e.stopPropagation(); return layerDelete(L); }
     if (t.closest('[data-leye]')) { e.stopPropagation(); return layerHide(L); }
+    if (t.closest('[data-lgout]')) { e.stopPropagation(); return moveToGroup([L.key], ''); }
     if (t.closest('[data-lreset]')) { e.stopPropagation(); return layerReset(L); }
     const alb = t.closest('[data-align]'); if (alb) { alb.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === alb)); return layerStyle(L, 'align', alb.dataset.align); }
     if (t.closest('[data-lcopy]')) { e.stopPropagation(); return copyLayer(L); }
@@ -1835,10 +1931,17 @@ async function groupPicked(kind = 'group') {
   S.lsel = new Set(); (S.gopen = S.gopen || new Set()).delete((merge ? 'm:' : 'g:') + name);
   await saveEls(got.map(x => x.el), merge ? `Merged ${got.length} layers: one layer in the PSD` : `Grouped ${got.length} layers into “${name}”: one group in the PSD`);
 }
-async function ungroup(key) { const a = GATTR[key[0]], els = groupMembers(key); els.forEach(e => { delete e.dataset[a]; }); await saveEls(els, key[0] === 'm' ? 'Unmerged' : `“${key.slice(2)}” ungrouped`); }
+function decoFlatSet() { try { return new Set(JSON.parse(localStorage.getItem('nx.decoflat') || '[]')); } catch (_) { return new Set(); } }
+function decoFlatSave(st) { try { localStorage.setItem('nx.decoflat', JSON.stringify([...st].slice(-400))); } catch (_) {} }
+async function ungroup(key) {
+  if (key[0] === 'd') { const st = decoFlatSet(); st.add(P.id + ':' + selectedFrameId); decoFlatSave(st); toast('Decorations shown as separate layers'); return renderCanvasLayerList(); }
+  const a = GATTR[key[0]], els = groupMembers(key); els.forEach(e => { delete e.dataset[a]; }); await saveEls(els, key[0] === 'm' ? 'Unmerged' : `“${key.slice(2)}” ungrouped`); }
 async function renameGroup(key, nv) { const a = GATTR[key[0]], els = groupMembers(key); els.forEach(e => { e.dataset[a] = nv; }); if (S.gopen?.delete(key)) S.gopen.add(key[0] + ':' + nv); await saveEls(els, 'Renamed'); }
 function setHidden(els, hide) { els.forEach(e => { if (hide) { e.dataset.psdHidden = '1'; e.style.visibility = 'hidden'; } else { delete e.dataset.psdHidden; e.style.visibility = ''; } }); }
-async function groupHide(key) { const els = key[0] === 'd' ? [...(frameDoc()?.querySelectorAll('[data-mf-path]') || [])].filter(isDecor) : groupMembers(key), hide = !els.every(e => e.dataset.psdHidden); setHidden(els, hide); await saveEls(els, hide ? 'Hidden' : 'Shown'); }
+async function groupHide(key) { const els = key[0] === 'd' ? [...(frameDoc()?.querySelectorAll('[data-mf-path]') || [])].filter(isDecor) : groupMembers(key), hide = !els.every(e => e.dataset.psdHidden); setHidden(els, hide);
+  const h = q1(`.nx-lg[data-gname="${CSS.escape(key)}"]`), b = h && h.querySelector('[data-geye]'); if (b) b.innerHTML = I(hide ? 'eyeoff' : 'eye');   // the eye flips at once; the rows follow when it is saved
+  const inn = h && h.nextElementSibling; if (inn && inn.matches('.nx-lgin')) $$('.nx-ls', inn).forEach(r => eyeRow(r, hide));
+  await saveEls(els, ''); }
 async function hidePicked() { const got = await pickedEls(1); if (!got) return; const els = got.map(x => x.el), hide = !els.every(e => e.dataset.psdHidden); setHidden(els, hide); await saveEls(els, `${els.length} layers ${hide ? 'hidden' : 'shown'}`); }
 async function deletePicked() {
   const got = await pickedEls(1); if (!got) return;
@@ -2038,7 +2141,7 @@ function decorateEdit() {
       if (e.target.closest('#nxERedo')) return redoFrameEdit();
       if (e.target.closest('#nxERegen')) return regenWin();
       if (e.target.closest('#nxEReset')) return resetFrame();
-      const z = e.target.closest('[data-ez]'); if (z) { const d = +z.dataset.ez; window.nxZoom = d ? Math.max(0.4, Math.min(2.5, (window.nxZoom || 1) * (d > 0 ? 1.2 : 1 / 1.2))) : 1; fitCanvasEdit(); }
+      const z = e.target.closest('[data-ez]'); if (z) { const d = +z.dataset.ez; if (!d) window.nxPan = { x: 0, y: 0 }; window.nxZoom = d ? Math.max(0.4, Math.min(4, (window.nxZoom || 1) * (d > 0 ? 1.2 : 1 / 1.2))) : 1; fitCanvasEdit(); }
     };
   }
   const side = app.querySelector('.edit-mode-side');
@@ -2502,16 +2605,17 @@ window.nxBoot = async function () {
   const _open = openEditMode;
   /* a frame picked from the toolkit is a finished design: in Edit layers every text and shape of it is its own layer at once */
   const tkLayers = fid => { const f = P?.spec?.frames?.find(x => x.id === fid); if (f && f.tk_from && !f.page && !S.tkDetaching?.[fid]) { (S.tkDetaching = S.tkDetaching || {})[fid] = 1; setTimeout(() => frameStateCall(fid, 'detach', 'Each text and shape of this toolkit frame is its own layer').finally(() => { delete S.tkDetaching[fid]; }), 300); } };
-  openEditMode = fid => { S.etab = 'layers'; window.nxZoom = 1; selectedCanvasLayer = null; _open(fid); decorateEdit(); editCaption(); stripDecor(); scriptTab(); tkLayers(fid); };
+  openEditMode = fid => { S.etab = 'layers'; window.nxZoom = 1; window.nxPan = { x: 0, y: 0 }; selectedCanvasLayer = null; _open(fid); decorateEdit();
+    { const fr = studioFrames().find(f => String(f.id) === String(fid)), rg = q1('#nxERegen'); if (rg) rg.hidden = !!fr?.imported; }   /* an imported graphic has nothing to make again from */ editCaption(); stripDecor(); scriptTab(); tkLayers(fid); };
   const _sel = selectEditFrame;
   selectEditFrame = fid => { selectedCanvasLayer = null; _sel(fid); if (q1('#editModeApp .nx-ui')) { editTopBar(); editCaption(); stripDecor(); ancTabVisible(); try { renderPresenter(); } catch (_) {} scriptTab(); tkLayers(fid); } };
   const _strip = buildEditFrameStrip;
   buildEditFrameStrip = () => { _strip(); stripDecor(); };
   const _exit = exitEditMode;
-  exitEditMode = async () => { window.nxZoom = 1; await _exit(); };
+  exitEditMode = async () => { window.nxZoom = 1; window.nxPan = { x: 0, y: 0 }; await _exit(); };
   const _fit = fitCanvasEdit;
   fitCanvasEdit = function () {
-    _fit();
+    _fit(); bindEditWheel();
     const tb = q1('#editModeApp .nx-etools'), vp = q1('#canvasEditViewport');
     if (tb && vp) tb.style.top = Math.max(10, vp.offsetTop + stageView.oy - tb.offsetHeight - 12) + 'px';
   };

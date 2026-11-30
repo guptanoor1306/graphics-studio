@@ -162,13 +162,19 @@ textarea.nx-field{height:auto;min-height:120px;padding:10px 12px;resize:vertical
 .nx-round:hover{background:var(--sunken)!important}
 /* LA project steps in the top bar */
 .nx-steps{display:flex;align-items:center;gap:4px;flex:1;min-width:0}
-.nx-step{white-space:nowrap;display:inline-flex!important;align-items:center;gap:8px;height:32px;padding:0 12px!important;border-radius:999px!important;font-size:13px;color:var(--mute)}
-.nx-step:hover{background:var(--sunken)!important;color:var(--ink)}
-.nx-step i{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;font-style:normal;font-size:11px;font-weight:600;box-shadow:inset 0 0 0 1px var(--line2);color:var(--mute)}
-.nx-step.on{background:var(--accent-soft)!important;color:var(--accent-text);font-weight:500}
-.nx-step.on i{background:var(--accent);color:#fff;box-shadow:none}
-.nx-step.done i{background:#34C759;color:#fff;box-shadow:none}
-.nx-step+svg.i{width:14px;height:14px;color:var(--faint)}
+.nx-steps{justify-content:center}
+/* the same steps as LA Studio's Animate and Edit on video: numbered circles on a thin line, the step you are on in black */
+.nx-step{white-space:nowrap;display:inline-flex!important;align-items:center;gap:8px;height:30px;padding:0 8px!important;border-radius:8px!important;font-size:12.5px;color:var(--mute);background:none!important}
+.nx-step:hover{background:var(--sunken)!important}
+.nx-step b{font-weight:400}
+.nx-step i{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;font-style:normal;font-size:11px;font-weight:500;box-shadow:inset 0 0 0 1px var(--line2);color:var(--mute);flex:none}
+.nx-step i svg.i{width:11px;height:11px;stroke-width:2.2}
+.nx-step.done{color:var(--ink2)}
+.nx-step.done i{background:#EDEDF0;color:var(--ink2);box-shadow:none}
+.nx-step.on{color:var(--ink)}
+.nx-step.on b{font-weight:600}
+.nx-step.on i{background:#1D1D1F;color:#fff;box-shadow:none}
+.nx-slink{flex:0 1 130px;min-width:16px;height:1px;margin:0 4px;background:var(--line2,#D2D2D7)}
 
 /* ---------- channel page ---------- */
 .nx-chrow{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin:0 0 20px}
@@ -327,7 +333,7 @@ textarea.nx-field{height:auto;min-height:120px;padding:10px 12px;resize:vertical
 .nx-tools .nx-btn{height:36px}
 .nx-tools .fit{font-size:13px;color:var(--mute);padding:0 6px!important;height:36px;border-radius:8px!important}
 .nx-tools .fit:hover{color:var(--ink);background:var(--hover)!important}
-.nx-bigw{position:relative;width:100%;flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+.nx-bigw{position:relative;width:100%;flex:1;min-height:0;display:flex;align-items:safe center;justify-content:safe center}
 .nx-col{display:flex;flex-direction:column;align-items:center;max-width:100%;max-height:100%}
 .nx-col>.nx-tools{margin-bottom:12px}.nx-col>.nx-banner{margin-bottom:12px}
 .nx-big{position:relative;border-radius:10px;overflow:hidden;box-shadow:0 0 0 1px var(--line),0 8px 24px rgba(20,20,40,.06);background:#fff}
@@ -352,6 +358,17 @@ textarea.nx-field{height:auto;min-height:120px;padding:10px 12px;resize:vertical
 .nx-gcard .im{position:relative;aspect-ratio:16/9;border-radius:8px;overflow:hidden;box-shadow:0 0 0 1px var(--line);background:#F2F2F5}
 .nx-gcard .im img{width:100%;height:100%;object-fit:cover;display:block}
 .nx-gcard.on .im{box-shadow:0 0 0 2px var(--accent)}
+.nx-gcard{cursor:pointer;user-select:none}
+.nx-gcard .nx-gopen{position:absolute;right:8px;bottom:8px;display:flex;align-items:center;gap:5px;height:28px;padding:0 10px;border-radius:8px;border:0;background:rgba(29,29,31,.86);color:#fff;font:500 12px/1 inherit;opacity:0;transform:translateY(3px);transition:opacity .12s,transform .12s;cursor:pointer}
+.nx-gcard .nx-gopen svg{width:13px;height:13px}
+.nx-gcard:hover .nx-gopen,.nx-gcard:focus-within .nx-gopen{opacity:1;transform:none}
+.nx-gck{position:absolute;left:8px;top:8px;width:22px;height:22px;border-radius:50%;background:var(--accent,#0071E3);color:#fff;display:none;align-items:center;justify-content:center;box-shadow:0 0 0 2px #fff}
+.nx-gck svg{width:12px;height:12px}
+.nx-gcard.sel .nx-gck{display:flex}
+.nx-gcard.sel .im{box-shadow:0 0 0 3px var(--accent,#0071E3)}
+.nx-fth.sel{box-shadow:0 0 0 3px var(--accent,#0071E3)!important}
+.nx-fselbar{position:sticky;bottom:12px;margin:14px auto 0;width:max-content;display:flex;align-items:center;gap:12px;padding:8px 8px 8px 16px;background:#fff;border:1px solid #E5E5EA;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.12);font-size:13px;z-index:5}
+.nx-fselbar .nx-sp{flex:0 0 8px}
 .nx-gcard b{color:var(--ink);font-weight:600}
 /* 9:16 */
 .reel .nx-gth,.reel .nx-fth,.reel .nx-gcard .im{aspect-ratio:9/16}
@@ -725,7 +742,17 @@ body.nx .nx-lg .gi{display:grid;place-items:center;width:30px;height:30px;border
 body.nx .nx-lg .gi svg.i{width:15px;height:15px}
 body.nx .nx-lg .nm{flex:1;min-width:0;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body.nx .nx-lg .nm small{color:var(--mute);font-size:11.5px;margin-left:4px}
-body.nx .nx-lgin{border-left:2px solid color-mix(in srgb,var(--accent) 25%,transparent);margin-left:22px}
+body.nx .nx-lgin{border-left:2px solid color-mix(in srgb,var(--accent) 35%,transparent);margin-left:22px;background:color-mix(in srgb,var(--accent) 3%,#fff)}
+/* a group reads as one thing: its row is tinted with a folder, its layers sit inside it */
+body.nx .nx-lg:not(.deco){background:color-mix(in srgb,var(--accent) 5%,#fff)}
+body.nx .nx-lg:not(.deco):hover{background:color-mix(in srgb,var(--accent) 9%,#fff)}
+body.nx .nx-lg:not(.deco) .gi{background:color-mix(in srgb,var(--accent) 14%,#fff);color:var(--accent)}
+body.nx .nx-lg.merged .gi{background:#FFF3E0;color:#FF9500}
+.nx-ingrp{display:flex;align-items:center;gap:8px;margin:2px 0 10px;padding:8px 10px;border-radius:9px;background:#F5F5F7;color:var(--mute);font-size:12.5px}
+.nx-ingrp.on{background:color-mix(in srgb,var(--accent) 7%,#fff);color:var(--ink2)}
+.nx-ingrp svg.i{width:14px;height:14px;flex:none}
+.nx-ingrp span{flex:1;min-width:0}
+.nx-ingrp .nx-tbtn{flex:none}
 
 /* Edit layers: the frames screen's list on the left (frame headings open that frame; a line click copies it) */
 body.nx #editModeApp .nx-elines{padding:8px 10px 14px}
@@ -800,3 +827,12 @@ body.nx .nx-cf input[type=color]::-moz-color-swatch{border:1px solid #E5E5EA;bor
 .nx-ls.landed{animation:nxland .5s ease}
 @keyframes nxland{0%{background:rgba(0,113,227,.16)}100%{background:transparent}}
 .nx-lsh[draggable]{cursor:grab}
+.nx-lg [data-gun]{display:inline-flex!important;align-items:center;gap:5px;flex:none}
+.nx-lg [data-gun] svg.i{width:13px;height:13px}
+
+/* imported graphics: marked on their thumbnails; files dropped on the frames are imported */
+.nx-impb{position:absolute;right:6px;top:6px;display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 6px;border-radius:6px;background:rgba(255,255,255,.92);color:#1D1D1F;font-size:11px;font-weight:500;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.nx-impb svg.i{width:11px;height:11px}
+.nx-fth{position:relative}
+.nx-fth .nx-impb{padding:0 4px;height:18px}
+.nx-mid.nx-dropf{outline:2px dashed var(--accent,#0071E3);outline-offset:-8px;border-radius:14px;background:rgba(0,113,227,.04)}

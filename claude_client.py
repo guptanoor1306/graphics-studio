@@ -1920,7 +1920,7 @@ def _storyboard_pdf_batch_once(
     from storyboard_pdf import raster_pages
 
     existing_spec = existing_spec or {}
-    existing_frames = existing_spec.get("frames") or []
+    existing_frames = [f for f in existing_spec.get("frames") or [] if not (isinstance(f, dict) and f.get("imported"))]   # (graphics imported by hand are not the PDF's)
     done_ids = [f["id"] for f in existing_frames if isinstance(f, dict) and f.get("id")]
     first_batch = not done_ids
     batch_size = max(1, min(10, int(batch_size)))
