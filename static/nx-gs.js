@@ -1032,6 +1032,13 @@ function groups(its) {
     kind = 'storyboard';
     (P.storyboard || '').split('\n').map(l => l.trim()).filter(l => l && !/^(SB\s|Look:|Totals:|#)/i.test(l)).forEach(l => { const fid = storyboardLineFrameId(l) || frameIdForTime(parseTimeFromSb(l), frames, P.storyboard); const g = out.get(fid); if (g) g.lines.push({ t: parseTimeFromSb(l), text: l.replace(/\s*(→|->)\s*\S+.*$/, '') }); });
   }
+  /* no script, transcript or storyboard rows that name the frames (a storyboard PDF): each frame shows the script line
+     it was made for, when the frame has one */
+  if (![...out.values()].some(g => g.lines.length)) {
+    const said = f => { for (const k of ['vo', 'line', 'script', 'say', 'voiceover']) { const v = f && f[k]; if (typeof v === 'string' && v.trim()) return v.trim(); } return ''; };
+    out.forEach(g => { const t = g.x.f ? said(g.x.f) : ''; if (t) g.lines.push({ t: frameTimestampSec(g.x.f.id, P.storyboard), text: t }); });
+    if ([...out.values()].some(g => g.lines.length) && kind === 'script') kind = 'storyboard';
+  }
   return { kind, list: [...out.values()] };
 }
 function frameTimes(gl) {
