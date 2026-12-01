@@ -580,6 +580,79 @@
     });
     return out;
   }
+  /* ---- smart guides (like Photoshop's pink guides) ----
+     At the start of a drag the other layers' boxes are read once (no layout work while moving). While moving, the layer
+     snaps when one of its edges or its middle comes within a few pixels of the frame's middle / edges or another layer's
+     edge or middle; a pink line shows what it lines up with, and pink labels give the gap to the nearest layer on each side.
+     The lines are drawn in one overlay that is removed when the drag ends: nothing is saved into the frame. */
+  const SNAP = 8, GUIDE = "#FF2BD6";
+  let guideBox = null;
+  function guideTargets(el, mates) {
+    const W = elDim().w, H = elDim().h, so = stageOrigin(), boxes = [];
+    document.querySelectorAll("[data-spec-idx].studio-editable").forEach((x) => {
+      if (x === el || el.contains(x) || x.contains(el) || mates.includes(x)) return;
+      const r = x.getBoundingClientRect(); if (r.width < 4 || r.height < 4 || r.width * r.height > 0.85 * W * H) return;
+      const cs = getComputedStyle(x); if (cs.visibility === "hidden" || cs.display === "none") return;
+      boxes.push({ l: r.left - so.x, t: r.top - so.y, r: r.right - so.x, b: r.bottom - so.y });
+    });
+    const xs = [{ v: 0, b: null }, { v: W / 2, b: null, mid: 1 }, { v: W, b: null }], ys = [{ v: 0, b: null }, { v: H / 2, b: null, mid: 1 }, { v: H, b: null }];
+    boxes.forEach((b) => { xs.push({ v: b.l, b }, { v: (b.l + b.r) / 2, b }, { v: b.r, b }); ys.push({ v: b.t, b }, { v: (b.t + b.b) / 2, b }, { v: b.b, b }); });
+    return { xs, ys, boxes, W, H, so };
+  }
+  function nearest(list, mine) {   // the closest line within SNAP to any of the layer's three lines
+    let best = null;
+    let k = 1; try { const fe = window.frameElement; if (fe) k = Math.max(1, (window.innerWidth || 1920) / (fe.getBoundingClientRect().width || 1920)); } catch (_) {}
+    const lim = Math.min(24, SNAP * k * 0.75);   // a few screen pixels, whatever the zoom
+    mine.forEach((m) => list.forEach((c) => { const d = c.v - m; if (Math.abs(d) <= lim && (!best || Math.abs(d) < Math.abs(best.d))) best = { d, c, m }; }));
+    return best;
+  }
+  function smartGuides(G, sx, sy, w, h, snap) {
+    // sx, sy: the layer's left / top in frame (stage) space
+    sx -= G.so.x; sy -= G.so.y;
+    const bx = snap ? nearest(G.xs, [sx, sx + w / 2, sx + w]) : null, by = snap ? nearest(G.ys, [sy, sy + h / 2, sy + h]) : null;
+    const dx = bx ? Math.round(bx.d) : 0, dy = by ? Math.round(by.d) : 0;
+    const L = sx + dx, T = sy + dy, R = L + w, B = T + h;
+    drawGuides(G, { l: L, t: T, r: R, b: B }, bx, by, dx, dy);
+    return { dx, dy };
+  }
+  function clearGuides() { if (guideBox) { guideBox.remove(); guideBox = null; } }
+  function drawGuides(G, me, bx, by, dx, dy) {
+    if (!guideBox) {
+      guideBox = document.createElement("div");
+      guideBox.setAttribute("data-studio-guides", "1");
+      guideBox.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:2147483646";
+      document.body.appendChild(guideBox);
+    }
+    const o = G.so, parts = [];
+    let k = 1;   // the frame is shown scaled down: lines and labels are drawn at screen size
+    try { const fe = window.frameElement; if (fe) k = Math.max(1, (window.innerWidth || 1920) / (fe.getBoundingClientRect().width || 1920)); } catch (_) {}
+    const t = Math.max(1, Math.round(1.5 * k));
+    const line = (x1, y1, x2, y2) => parts.push(`<div style="position:fixed;left:${o.x + Math.min(x1, x2) - (x1 === x2 ? t / 2 : 0)}px;top:${o.y + Math.min(y1, y2) - (y1 === y2 ? t / 2 : 0)}px;width:${x1 === x2 ? t : Math.abs(x2 - x1)}px;height:${y1 === y2 ? t : Math.abs(y2 - y1)}px;background:${GUIDE}"></div>`);
+    const tag = (x, y, txt) => parts.push(`<div style="position:fixed;left:${o.x + x}px;top:${o.y + y}px;transform:translate(-50%,-50%);background:${GUIDE};color:#fff;font:600 ${Math.round(11 * k)}px/1 -apple-system,Inter,sans-serif;padding:${Math.round(3 * k)}px ${Math.round(5 * k)}px;border-radius:${Math.round(3 * k)}px;white-space:nowrap">${txt}</div>`);
+    if (bx) { const v = bx.c.v, b = bx.c.b; if (b) line(v, Math.min(me.t, b.t), v, Math.max(me.b, b.b)); else line(v, 0, v, G.H); }
+    if (by) { const v = by.c.v, b = by.c.b; if (b) line(Math.min(me.l, b.l), v, Math.max(me.r, b.r), v); else line(0, v, G.W, v); }
+    /* the gap to the nearest layer on each side (only layers level with this one), and to the frame's edge when none */
+    const side = (dir) => {
+      let best = null;
+      G.boxes.forEach((b) => {
+        const overlapY = Math.min(me.b, b.b) - Math.max(me.t, b.t), overlapX = Math.min(me.r, b.r) - Math.max(me.l, b.l);
+        let gap = null;
+        if (dir === "l" && overlapY > 0 && b.r <= me.l) gap = me.l - b.r;
+        if (dir === "r" && overlapY > 0 && b.l >= me.r) gap = b.l - me.r;
+        if (dir === "t" && overlapX > 0 && b.b <= me.t) gap = me.t - b.b;
+        if (dir === "b" && overlapX > 0 && b.t >= me.b) gap = b.t - me.b;
+        if (gap != null && (!best || gap < best.gap)) best = { gap, b };
+      });
+      return best;
+    };
+    const L = side("l"), R = side("r"), T = side("t"), B = side("b"), my = (me.t + me.b) / 2, mx = (me.l + me.r) / 2;
+    if (L && L.gap > 0 && L.gap < 400) { line(L.b.r, my, me.l, my); tag((L.b.r + me.l) / 2, my - 12 * k, Math.round(L.gap) + " px"); }
+    if (R && R.gap > 0 && R.gap < 400) { line(me.r, my, R.b.l, my); tag((me.r + R.b.l) / 2, my - 12 * k, Math.round(R.gap) + " px"); }
+    if (T && T.gap > 0 && T.gap < 400) { line(mx, T.b.b, mx, me.t); tag(mx + 24 * k, (T.b.b + me.t) / 2, Math.round(T.gap) + " px"); }
+    if (B && B.gap > 0 && B.gap < 400) { line(mx, me.b, mx, B.b.t); tag(mx + 24 * k, (me.b + B.b.t) / 2, Math.round(B.gap) + " px"); }
+    guideBox.innerHTML = parts.join("");
+  }
+
   function initPointerDrag() {
     if (pointerDragBound) return;
     pointerDragBound = true;
@@ -662,6 +735,7 @@
         try { window.parent.postMessage({ studio: "drag-state", on: true }, "*"); } catch (_) {}
         drag.x0 = pos.x; drag.y0 = pos.y;
         drag.mates = matesOf(drag.el).map((m) => { ensureAbsolute(m); const q = readPos(m); return { m, x: q.x, y: q.y }; });
+        drag.guides = guideTargets(drag.el, drag.mates.map((o) => o.m));
         try {
           drag.el.setPointerCapture(e.pointerId);
         } catch (_) {}
@@ -684,8 +758,12 @@
       // keep the layer on the frame (bounds in stage space, position in its container's space)
       const so = stageOrigin();
       const dx0 = ox - so.x, dy0 = oy - so.y;
-      const x = clamp(Math.round(e.clientX - ox - drag.offX), -dx0, w - ew - dx0);
-      const y = clamp(Math.round(e.clientY - oy - drag.offY), -dy0, h - eh - dy0);
+      let x = clamp(Math.round(e.clientX - ox - drag.offX), -dx0, w - ew - dx0);
+      let y = clamp(Math.round(e.clientY - oy - drag.offY), -dy0, h - eh - dy0);
+      if (drag.guides) {   // smart guides: snap to the frame's middle / edges and to other layers' edges and middles (⌘ / Ctrl held: no snapping)
+        const g = smartGuides(drag.guides, ox - so.x + x + so.x, oy - so.y + y + so.y, ew, eh, !(e.metaKey || e.ctrlKey));
+        x += g.dx; y += g.dy;
+      }
       drag.el.style.position = "absolute";
       drag.el.style.left = x + "px";
       drag.el.style.top = y + "px";
@@ -724,6 +802,7 @@
         return;
       }
       document.documentElement.classList.remove("studio-noselect");
+      clearGuides();
       if (!drag || (e.pointerId != null && e.pointerId !== drag.pointerId)) return;
       const el = drag.el;
       const idx = drag.idx;
@@ -984,7 +1063,7 @@
     followOn = true;
     const again = () => { clearTimeout(followT); followT = setTimeout(() => { if (!document.querySelector(".studio-dragging, .studio-resizing")) placeChips(); }, 80); };
     new MutationObserver((recs) => {
-      if (recs.some((r) => { const n = r.target.nodeType === 1 ? r.target : r.target.parentElement; return n && !n.closest("#studio-overlay, .studio-chip, .studio-resize-handle"); })) again();
+      if (recs.some((r) => { const n = r.target.nodeType === 1 ? r.target : r.target.parentElement; return n && !n.closest("#studio-overlay, .studio-chip, .studio-resize-handle, [data-studio-guides]") && !(r.type === "childList" && [...r.addedNodes, ...r.removedNodes].every((x) => x.nodeType === 1 && x.hasAttribute && x.hasAttribute("data-studio-guides"))); })) again();
     }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["style"], characterData: true, childList: true });
     document.addEventListener("input", again, true);
   }
