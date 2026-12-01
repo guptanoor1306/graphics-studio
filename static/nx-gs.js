@@ -2249,26 +2249,174 @@ async function layerOrder(L, dir) {
   bumpFrame(selectedFrameId); selectedCanvasLayer = { idx: got.L.idx, mfPath: pb }; refreshEditCanvas();
   toast(dir > 0 ? 'Brought forward' : 'Sent backward', { undo: () => undoFrameEdit() });
 }
-/* Find groups: a box or picture with layers on it (a label on its pill, an icon in its card) becomes a group with them */
+/* Find groups: LA Studio's own rules (claude/la_group.py plan(), rules "g3" - the ones Layers and Animate a PSD use for loose
+   PSDs), worked out here on the frame's layers so a frame grouped in Graphics builds in Animate the way LA Studio would group it.
+   The same frame always gives the same groups; no AI decides. Groups a person made are never touched.
+     Title: the heading + the bar / plate behind it · Cell: a box and what sits in it; a box holding 2+ things is a Card
+     Plate: a box holding a table (2+ lines with 2+ things side by side) stays alone, its lines become Rows
+     Panel: a box with 4+ lines of words (not all numbers) and its lines stay loose (each line comes on its own words)
+     Bar chart: a bar + its value + its label is one Bar; a column of 3+ texts is the Axis
+     Rows: things side by side on one line (60% shared height, < 12% of the width apart or on the same plate);
+           5+ texts that are 80% numbers are an Axis; a chain of more than 8 is not grouped
+     Frame: plates / boxes holding 2+ rows or cards · Decorations: 2+ small marks with no words
+   Left loose: background, grid, kit decoration, plates over 18% of the frame (they build first), lines and arrows. */
+const LG = {
+  area: b => Math.max(0, b[2] - b[0]) * Math.max(0, b[3] - b[1]),
+  inter: (a, b) => LG.area([Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])]),
+  inside: (a, b, f = 0.8) => LG.area(a) > 0 && LG.inter(a, b) >= f * LG.area(a),
+  union: bs => [Math.min(...bs.map(b => b[0])), Math.min(...bs.map(b => b[1])), Math.max(...bs.map(b => b[2])), Math.max(...bs.map(b => b[3]))],
+  overlap: (a, b, i, j) => { const A = a.box, B = b.box, o = Math.min(A[j], B[j]) - Math.max(A[i], B[i]), s = Math.min(A[j] - A[i], B[j] - B[i]); return s > 0 && o >= 0.6 * s; },
+  near: (a, b, W) => Math.max(b.box[0] - a.box[2], a.box[0] - b.box[2]) < 0.12 * W,
+  cluster(cells, same) {
+    const gs = [];
+    [...cells].sort((a, b) => (a.box[1] - b.box[1]) || (a.box[0] - b.box[0])).forEach(c => {
+      const hit = gs.filter(g => g.some(x => same(c, x)));
+      if (!hit.length) return gs.push([c]);
+      hit[0].push(c); hit.slice(1).forEach(g => { hit[0].push(...g); gs.splice(gs.indexOf(g), 1); });
+    });
+    return gs;
+  },
+  short: (s, n = 28) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length <= n ? s : s.slice(0, n - 1) + '…'; },
+  NUM: /^[₹$€%\d.,\s-]+$/,
+};
+/* the frame's layers as LA Studio reads a PSD's: box, kind (text / shape / image), role */
+function groupUnits(d) {
+  const W = d.defaultView.innerWidth, H = d.defaultView.innerHeight, canvas = W * H;
+  const rows = (lastCanvasLayers || []).filter(L => L.mfPath && !/^locked:/.test(L.mfPath) && htmlPath(L.mfPath));
+  const U = [];
+  rows.forEach(L => {
+    const el = d.querySelector(`[data-mf-path="${CSS.escape(L.mfPath)}"]`); if (!el || U.some(u => u.el === el)) return;
+    if (el.dataset.psdHidden) return;                                        // hidden layers are not pieces
+    const r = el.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return;
+    const sort = layerSort(el), words = String(el.innerText ?? el.textContent ?? '').replace(/\s+/g, ' ').trim();
+    if (sort === 'box' && !paints(el)) return;      // a wrapper that draws nothing is not a layer in the PSD (what is in it is)
+    const own = sort === 'text' && paints(el);      // words on their own coloured box (a pill, a step): in the PSD a shape + its words
+    const kind = sort === 'text' && !own ? 'text' : sort === 'picture' ? 'image' : 'shape';
+    U.push({ el, L, own, box: [r.left, r.top, r.right, r.bottom], kind, sort, name: sort === 'text' ? words : (el.getAttribute('aria-label') || words || layerKind(L.label).name || sort),
+      fixed: !!(el.dataset.psdGroup || el.dataset.psdMerge) });
+  });
+  /* words inside words (a highlighted word in a heading is a layer of its own): they go wherever the words around them go
+     (in the PSD a layer follows the group of the layer it sits in), so they are not pieces of their own here */
+  for (let k = U.length - 1; k >= 0; k--) if (U.some(o => o !== U[k] && o.kind === 'text' && o.el.contains(U[k].el))) U.splice(k, 1);
+  const texts = U.filter(u => u.kind === 'text');
+  U.forEach(u => {
+    const cls = (u.el.getAttribute('class') || '') + ' ' + (u.el.id || '') + ' ' + (u.L.label || ''), a = LG.area(u.box);
+    if (isDecor(u.el)) u.role = 'decor';
+    else if (u.kind !== 'text' && (a >= 0.9 * canvas || /(^|[\s_-])(bg|background|backdrop|texture|grain)([\s_-]|$)/i.test(cls))) u.role = 'bg';
+    else if (u.kind !== 'text' && /(^|[\s_-])grid([\s_-]|$)/i.test(cls)) u.role = 'grid';
+    else if (u.kind === 'text') u.role = u.el.matches('h1,h2') || /(^|[\s_-])(title|heading|headline)([\s_-]|$)/i.test(cls) ? 'title' : 'text';
+    else if (u.sort === 'drawing') { const w = u.box[2] - u.box[0], h = u.box[3] - u.box[1]; u.role = Math.min(w, h) <= 8 || (u.el.querySelector('polyline,line,path') && !u.el.querySelector('rect,circle,ellipse')) ? 'line' : 'box'; }
+    else if (u.kind === 'image') {   // a picture with words on it is a plate / pill (a card); a small one with none is an icon
+      const holds = texts.some(t => LG.inside(t.box, u.box)) && a < 0.2 * canvas;
+      u.role = holds ? 'card' : a < 0.02 * canvas ? 'icon' : 'image';
+    } else u.role = 'box';
+    if (!['text', 'title'].includes(u.role) && u.role !== 'bg' && a < 0.006 * canvas && !texts.some(t => LG.inside(t.box, u.box, 0.5))) {   // a small loose mark with no words (not on a box): a decoration
+      const onBox = U.some(b => b !== u && b.kind !== 'text' && LG.area(b.box) > 2 * a && LG.inside(u.box, b.box, 0.9));
+      if (!onBox && u.role !== 'decor') u.role = 'mark';
+    }
+  });
+  /* a bar chart: 3+ boxes standing on one floor (bottoms within 2% of the height), similar widths, different heights */
+  const bars = U.filter(u => u.kind !== 'text' && ['box', 'card'].includes(u.role));
+  let kind = '';
+  for (const b of bars) {
+    const same = bars.filter(x => Math.abs(x.box[3] - b.box[3]) <= 0.02 * H && Math.abs((x.box[2] - x.box[0]) - (b.box[2] - b.box[0])) <= 0.15 * (b.box[2] - b.box[0]));
+    if (same.length >= 3 && new Set(same.map(x => Math.round((x.box[3] - x.box[1]) / 8))).size >= 2) { kind = 'bar chart'; same.forEach(x => { x.role = 'bar'; }); break; }
+  }
+  return { U, W, H, kind };
+}
+function paints(el) {
+  const cs = el.ownerDocument.defaultView.getComputedStyle(el), clear = c => !c || c === 'transparent' || /rgba\([^)]*,\s*0\)$/.test(c);
+  return !clear(cs.backgroundColor) || (cs.backgroundImage && cs.backgroundImage !== 'none') || (cs.boxShadow && cs.boxShadow !== 'none')
+    || ['Top', 'Right', 'Bottom', 'Left'].some(k => parseFloat(cs['border' + k + 'Width']) > 0 && cs['border' + k + 'Style'] !== 'none' && !clear(cs['border' + k + 'Color']))
+    || el.matches('img,svg,canvas,video,hr');
+}
+function planGroups({ U, W, H, kind }) {
+  const canvas = W * H, LOOSE = ['bg', 'grid', 'decor', 'badge', 'follow'], BOX = ['card', 'bar', 'box', 'pill', 'column', 'badgeBox'];
+  const JUNK = /^Unsupported item/i, isTx = u => ['text', 'title', 'cardText', 'caption'].includes(u.role);
+  let live = U.filter(u => !LOOSE.includes(u.role) && u.role !== 'mark' && !JUNK.test(u.name) && LG.area(u.box) > 0 && !u.fixed);
+  const frames = new Set(live.filter(u => LG.area(u.box) > 0.18 * canvas && !isTx(u)));     // plates: stay alone, build first
+  const boxes = live.filter(u => !frames.has(u) && (BOX.includes(u.role) || (['shape', 'image'].includes(u.kind) && !['text', 'title', 'cardText', 'image', 'icon', 'chartLine', 'line', 'arrow'].includes(u.role))));
+  const groups = [], used = new Set();
+  const allu = U.filter(u => !['bg', 'grid'].includes(u.role) && !JUNK.test(u.name) && LG.area(u.box) > 0 && !u.fixed);
+  const words = allu.filter(u => u.kind === 'text' || isTx(u));
+  // Title: the heading (role title, or the top-most words above 22% of the height) and the box / bar / badge that holds it
+  const heads = words.filter(u => u.role === 'title').length ? words.filter(u => u.role === 'title') : [...words].sort((a, b) => a.box[1] - b.box[1]).slice(0, 1).filter(u => u.box[1] < 0.22 * H);
+  heads.forEach(t => {
+    const hold = allu.filter(b => b !== t && !words.includes(b) && !used.has(b) && LG.inside(t.box, b.box, 0.9) && LG.area(b.box) < 0.2 * canvas);
+    const ks = [t, ...hold]; if (ks.length >= 2) { groups.push(['Title', ks]); ks.forEach(k => used.add(k)); }
+  });
+  live = live.filter(u => !used.has(u));
+  // Cells: each piece that is not a box goes to the smallest box that holds it
+  const owner = new Map();
+  live.forEach(u => { if (used.has(u) || frames.has(u) || boxes.includes(u)) return;
+    const hold = boxes.filter(b => !used.has(b) && LG.inside(u.box, b.box)); if (hold.length) owner.set(u, hold.reduce((m, b) => LG.area(b.box) < LG.area(m.box) ? b : m)); });
+  let cells = [];
+  boxes.forEach(b => { if (used.has(b)) return; const kids = [...owner].filter(([, o]) => o === b).map(([k]) => k); cells.push({ keys: [b, ...kids], box: b.box, n: kids.length + (b.own ? 1 : 0) }); });   // (a box's own words count as one thing in it)
+  live.forEach(u => { if (used.has(u) || frames.has(u) || owner.has(u) || cells.some(c => c.keys[0] === u)) return; if (['chartLine', 'line', 'arrow'].includes(u.role)) return; cells.push({ keys: [u], box: u.box, n: 0 }); });
+  const plates = [];
+  cells.filter(c => c.n >= 2).forEach(c => {   // a box holding a table: the box alone, its lines become rows
+    const kids = c.keys.slice(1).map(k => ({ keys: [k], box: k.box }));
+    const lines = LG.cluster(kids, (a, b) => LG.overlap(a, b, 1, 3));
+    if (lines.filter(l => l.length >= 2).length >= 2) { cells.splice(cells.indexOf(c), 1); cells.push(...kids.map(x => ({ ...x, n: 0 }))); plates.push(c); }
+  });
+  const framesB = [...frames].map(u => u.box).concat(plates.map(c => c.box));
+  cells.filter(c => c.n >= 2).forEach(c => {   // a panel of many lines: the box and its lines stay loose
+    const tx = c.keys.slice(1).filter(isTx);
+    if (tx.length >= 4 && !tx.every(u => LG.NUM.test(u.name.trim() || 'x'))) { cells.splice(cells.indexOf(c), 1); c.keys.forEach(k => used.add(k)); plates.push(c); }
+  });
+  const label = ks => { const w = ks.filter(k => isTx(k) || k.own); return LG.short(w.length ? w[0].name : ks[0].name) || 'piece'; };
+  cells.filter(c => c.n >= 2).forEach(c => {   // a card: its own group
+    const nums = c.keys.slice(1).every(k => LG.NUM.test(k.name.trim() || 'x'));
+    groups.push([nums && kind.includes('chart') ? 'Chart frame' : 'Card · ' + label(c.keys), c.keys]); c.keys.forEach(k => used.add(k));
+  });
+  const simple = cells.filter(c => c.n < 2);
+  if (kind.includes('bar chart')) {
+    const cl = LG.cluster(simple, (a, b) => LG.overlap(a, b, 0, 2));
+    cl.forEach(g => { const ks = g.flatMap(c => c.keys); if (ks.length < 2) return;
+      const axis = g.length >= 3 && ks.every(k => ['text', 'cardText'].includes(k.role));
+      groups.push([axis ? 'Axis' : 'Bar · ' + label(ks), ks]); ks.forEach(k => used.add(k)); });
+  } else {
+    const plate = c => framesB.find(f => LG.inside(c.box, f)) || null;
+    LG.cluster(simple, (a, b) => LG.overlap(a, b, 1, 3) && (LG.near(a, b, W) || (plate(a) && plate(a) === plate(b)))).forEach(g => {
+      const ks = [...g].sort((a, b) => a.box[0] - b.box[0]).flatMap(c => c.keys), tx = ks.filter(isTx);
+      if (tx.length >= 5 && tx.length === ks.length && tx.filter(k => /\d/.test(k.name)).length >= 0.8 * tx.length) { groups.push(['Axis', ks]); ks.forEach(k => used.add(k)); return; }
+      if (g.length > 8) return;                     // a long chain (bars, coins, dots): each keeps its own place in the cascade
+      if (g.length >= 2 || ks.length >= 2) { groups.push(['Row · ' + label(ks), ks]); ks.forEach(k => used.add(k)); }
+    });
+  }
+  if (groups.length && !groups.some(g => g[0] === 'Title')) {   // no heading found: the top-most row of one box + one text high up is it
+    const top = groups.reduce((m, g) => Math.min(...g[1].map(k => k.box[1])) < Math.min(...m[1].map(k => k.box[1])) ? g : m);
+    const tx = top[1].filter(k => ['text', 'cardText', 'title'].includes(k.role));
+    if (top[0].startsWith('Row') && tx.length === 1 && top[1].length === 2 && Math.min(...top[1].map(k => k.box[1])) < 0.2 * H) top[0] = 'Title';
+  }
+  // the frame: plates / boxes / lines holding 2+ rows or cards - one group, built before them
+  const inner = groups.filter(g => /^(Row|Card|Bar|Axis)/.test(g[0])).map(g => LG.union(g[1].map(k => k.box)));
+  const fr = allu.filter(u => !used.has(u) && !words.includes(u) && u.role !== 'decor' && inner.length && inner.filter(b => LG.inside(b, u.box, 0.9)).length >= 2);
+  if (fr.length >= 2) { groups.push([kind.includes('chart') ? 'Chart frame' : 'Table frame', fr]); fr.forEach(k => used.add(k)); }
+  // decorations: the little marks with no words (the kit's own decoration is already one group)
+  const deco = U.filter(u => !used.has(u) && !u.fixed && (u.role === 'mark' || u.role === 'badge') && !words.some(w => w !== u && LG.inside(w.box, u.box, 0.9)));
+  if (deco.length >= 2) { groups.push(['Decorations', deco]); deco.forEach(k => used.add(k)); }
+  return groups.filter(g => g[1].length >= 2);
+}
+
 async function findGroups() {
   const cur = () => (lastCanvasLayers || []).filter(L => L.mfPath && !/^locked:/.test(L.mfPath));
   if (!cur().some(L => htmlPath(L.mfPath)) && cur().length) { const k = cur()[0]; await editableEl({ idx: k.idx, mfPath: k.mfPath, key: k.idx + '|' + k.mfPath }); }   // a frame the kit drew is made editable first (one that has its own markup keeps the kit's decoration as it is)
   const d = frameDoc(); if (!d) return;
-  const W = d.defaultView.innerWidth * d.defaultView.innerHeight;
-  const L = cur().filter(x => htmlPath(x.mfPath)).map(x => { const el = d.querySelector(`[data-mf-path="${CSS.escape(x.mfPath)}"]`); return el && !el.dataset.psdGroup && !el.dataset.psdMerge ? { el, r: el.getBoundingClientRect() } : null; }).filter(x => x && x.r.width > 1 && x.r.height > 1);
-  const area = r => r.width * r.height, inside = (a, b) => { const w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top); return w > 0 && h > 0 && w * h >= 0.9 * area(a); };
-  const boxes = L.filter(x => ['box', 'picture'].includes(layerSort(x.el)) && area(x.r) > 0.004 * W && area(x.r) < 0.6 * W).sort((a, b) => area(a.r) - area(b.r));
-  const used = new Set(), sets = [];
-  boxes.forEach(b => { if (used.has(b.el)) return; const mem = L.filter(x => x !== b && !used.has(x.el) && !x.el.contains(b.el) && !b.el.contains(x.el) && area(x.r) < area(b.r) && inside(x.r, b.r));
-    if (mem.length) { [b, ...mem].forEach(x => used.add(x.el)); sets.push([b, ...mem].map(x => x.el)); } });
-  if (!sets.length) { toast('No groups found: pick layers (⌘-click) and Group them'); return; }
-  const have = new Set([...d.querySelectorAll('[data-psd-group]')].map(e => e.dataset.psdGroup)); let n = 1;
-  sets.forEach(els => { while (have.has('Group ' + n)) n++; const nm = 'Group ' + n; have.add(nm); els.forEach(e => { e.dataset.psdGroup = nm; }); });
-  await saveEls(sets.flat(), `Found ${sets.length} group${sets.length === 1 ? '' : 's'} (${sets.flat().length} layers)`);
+  const plan = planGroups(groupUnits(d));
+  if (!plan.length) { toast('No groups found: pick layers (⌘-click) and Group them'); return; }
+  const have = new Set([...d.querySelectorAll('[data-psd-group]')].map(e => e.dataset.psdGroup)), seen = {};
+  const els = [];
+  plan.forEach(([n, us]) => {
+    let nm = String(n).replace(/\//g, '∕'); seen[nm] = (seen[nm] || 0) + 1; if (seen[nm] > 1) nm += ' ' + seen[nm];
+    let k = 2; const base = nm; while (have.has(nm)) nm = `${base} ${k++}`; have.add(nm);
+    us.forEach(u => { u.el.dataset.psdGroup = nm; els.push(u.el); });
+  });
+  await saveEls(els, `Found ${plan.length} group${plan.length === 1 ? '' : 's'} (${els.length} layers): ${plan.slice(0, 3).map(g => g[0].split(' · ')[0]).join(', ')}${plan.length > 3 ? '…' : ''}`);
 }
 function layerToolsHTML() {
   const c = clipGet();
-  return `<div class="nx-ltools"><button class="nx-btn ghost" data-addtext data-tip="Add a new text layer to this frame">${I('addtext')}Add text</button><button class="nx-btn ghost" data-lfind data-tip="Group each box or picture with the layers on it (a label on its pill)">${I('find')}Find groups</button></div>`;
+  return `<div class="nx-ltools"><button class="nx-btn ghost" data-addtext data-tip="Add a new text layer to this frame">${I('addtext')}Add text</button><button class="nx-btn ghost" data-lfind data-tip="Group the layers the way LA Studio does: the heading with its bar, each card, each row, each bar with its labels">${I('find')}Find groups</button></div>`;
 }
 function copyLayer(L) {
   const fr = P?.spec?.frames?.find(f => f.id === selectedFrameId); if (!fr || !L) return;
