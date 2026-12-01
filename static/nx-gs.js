@@ -21,7 +21,7 @@ const IC = {
   trash: '<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/>', pencil: '<path d="M10.5 3.5l2 2L6 12H4v-2z"/>',
   check: '<path d="M3.5 8.5l3 3 6-7"/>', x: '<path d="M4 4l8 8M12 4l-8 8"/>', undo: '<path d="M5.5 6.5H10a3 3 0 0 1 0 6H7"/><path d="M7.5 4L5 6.5 7.5 9"/>',
   redo: '<path d="M10.5 6.5H6a3 3 0 0 0 0 6h3"/><path d="M8.5 4L11 6.5 8.5 9"/>', regen: '<path d="M12.5 8a4.5 4.5 0 1 1-1.3-3.2M12.5 3v2.5H10"/>',
-  minus: '<path d="M3.5 8h9"/>', alleft: '<path d="M2.5 4h11M2.5 8h7M2.5 12h9"/>', alcenter: '<path d="M2.5 4h11M4.5 8h7M3.5 12h9"/>', alright: '<path d="M2.5 4h11M6.5 8h7M4.5 12h9"/>', eye: '<path d="M1.8 8s2.3-4.3 6.2-4.3S14.2 8 14.2 8s-2.3 4.3-6.2 4.3S1.8 8 1.8 8z"/><circle cx="8" cy="8" r="1.9"/>', eyeoff: '<path d="M6.3 4c.5-.2 1.1-.3 1.7-.3 3.9 0 6.2 4.3 6.2 4.3s-.6 1.1-1.7 2.2M10.4 11.6c-.7.4-1.5.7-2.4.7C4.1 12.3 1.8 8 1.8 8s.8-1.5 2.3-2.8M2.5 2.5l11 11"/>', lock: '<rect x="3.5" y="7.2" width="9" height="6.3" rx="1.4"/><path d="M5.6 7.2V5.3a2.4 2.4 0 014.8 0v1.9"/>', skip: '<circle cx="8" cy="8" r="5.5"/><path d="M4.2 11.8l7.6-7.6"/>', info: '<circle cx="8" cy="8" r="5.5"/><path d="M8 7.3v3.5M8 5.2v.1"/>', download: '<path d="M8 2.5v8M4.5 7.5L8 11l3.5-3.5M3 13.5h10"/>',
+  minus: '<path d="M3.5 8h9"/>', alleft: '<path d="M2.5 4h11M2.5 8h7M2.5 12h9"/>', alcenter: '<path d="M2.5 4h11M4.5 8h7M3.5 12h9"/>', alright: '<path d="M2.5 4h11M6.5 8h7M4.5 12h9"/>', schh: '<rect x="1.5" y="1.5" width="13" height="13" rx="2" stroke-opacity=".45"/><path d="M8 3.5v9"/><rect x="5" y="6" width="6" height="4" rx="1"/>', schv: '<rect x="1.5" y="1.5" width="13" height="13" rx="2" stroke-opacity=".45"/><path d="M3.5 8h9"/><rect x="6" y="5" width="4" height="6" rx="1"/>', eye: '<path d="M1.8 8s2.3-4.3 6.2-4.3S14.2 8 14.2 8s-2.3 4.3-6.2 4.3S1.8 8 1.8 8z"/><circle cx="8" cy="8" r="1.9"/>', eyeoff: '<path d="M6.3 4c.5-.2 1.1-.3 1.7-.3 3.9 0 6.2 4.3 6.2 4.3s-.6 1.1-1.7 2.2M10.4 11.6c-.7.4-1.5.7-2.4.7C4.1 12.3 1.8 8 1.8 8s.8-1.5 2.3-2.8M2.5 2.5l11 11"/>', lock: '<rect x="3.5" y="7.2" width="9" height="6.3" rx="1.4"/><path d="M5.6 7.2V5.3a2.4 2.4 0 014.8 0v1.9"/>', skip: '<circle cx="8" cy="8" r="5.5"/><path d="M4.2 11.8l7.6-7.6"/>', info: '<circle cx="8" cy="8" r="5.5"/><path d="M8 7.3v3.5M8 5.2v.1"/>', download: '<path d="M8 2.5v8M4.5 7.5L8 11l3.5-3.5M3 13.5h10"/>',
   doc: '<path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3M6 8.5h4M6 11h4"/>', wave: '<path d="M2.5 8h1M5 5.5v5M7.5 3v10M10 5.5v5M12.5 7.5v1"/>',
   upload: '<path d="M8 10.5v-8M4.5 6L8 2.5 11.5 6M3 13.5h10"/>', play: '<path d="M5.5 3.8l6.5 4.2-6.5 4.2z" fill="currentColor" stroke="none"/>', pause: '<path d="M5.5 4v8M10.5 4v8"/>',
   clock: '<circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/>', hash: '<path d="M6 2.5L5 13.5M11 2.5l-1 11M2.5 6h11M2 10h11"/>', video: '<rect x="2" y="3.5" width="9" height="9" rx="1.5"/><path d="M11 7l3-2v6l-3-2"/>',
@@ -1091,6 +1091,49 @@ function frameFileNames(ids, stem) {
   });
 }
 window.frameFileNames = frameFileNames;   // index.html's Export all names the zip's files the same way
+/* a part of the script / storyboard that has no graphic (Claude missed it): select its lines in the left panel (or press +
+   and paste it), and Claude makes frames for just that part; they are added among the others at their time */
+function bindPartSelect() {
+  const box = q1('#nxLines'); if (!box) return;
+  const chip = () => q1('.nx-selchip');
+  box.onmouseup = () => setTimeout(() => {
+    chip()?.remove();
+    const sel = getSelection(), txt = String(sel || '').trim();
+    if (txt.length < 12 || !sel.rangeCount || !box.contains(sel.getRangeAt(0).commonAncestorContainer) || S.partBusy) return;
+    const r = sel.getRangeAt(0).getBoundingClientRect(), c = document.createElement('button');
+    c.className = 'nx-selchip'; c.type = 'button'; c.innerHTML = `${I('sparkle') || I('plus')}<span>Make frames for this part</span>`;
+    c.style.left = Math.max(8, Math.min(innerWidth - 240, r.left)) + 'px'; c.style.top = Math.min(innerHeight - 48, r.bottom + 8) + 'px';
+    c.onmousedown = e => e.preventDefault();
+    c.onclick = () => { c.remove(); partWin(txt); };
+    document.body.appendChild(c);
+  }, 0);
+  box.onscroll = () => chip()?.remove();
+  if (!bindPartSelect.on) { bindPartSelect.on = 1; document.addEventListener('selectionchange', () => { if (!String(getSelection() || '').trim()) setTimeout(() => { if (!String(getSelection() || '').trim()) chip()?.remove(); }, 150); }); }
+}
+function partWin(text) {
+  if (!P) return; const pid = P.id;
+  win({ title: 'Make frames for a part', sub: 'For lines that should have a graphic but have none. Claude makes frames for just this part and adds them at their time; the other frames stay as they are.',
+    body: `<label class="nx-fl"><span>The part of the script or storyboard</span><textarea data-ptext rows="6" placeholder="Select lines in the script, or paste the part here">${E(text)}</textarea></label>
+      <label class="nx-fl"><span>Note for Claude <i style="font-style:normal;color:var(--mute)">(optional)</i></span><textarea data-pnote rows="2" placeholder="e.g. a 3-step flow, one frame per step"></textarea></label>`,
+    ok: 'Make frames', wide: true, focus: text ? '[data-pnote]' : '[data-ptext]',
+    onOk: m => {
+      const part = m.querySelector('[data-ptext]').value.trim(), note = m.querySelector('[data-pnote]').value.trim();
+      if (part.length < 8) { toast('Pick or paste a bit more of the script', { err: true }); return false; }
+      makePartFrames(pid, part, note);
+    } });
+}
+async function makePartFrames(pid, part, note) {
+  S.partBusy = pid; if (P?.id === pid && !editModeOpen) render();
+  toast('Making frames for that part… they show up in their place when ready');
+  try {
+    const r = await api(`/api/projects/${pid}/frames-for-part`, { method: 'POST', body: JSON.stringify({ text: part, note }) });
+    S.partBusy = null;
+    if (P && P.id === pid && r.project) { P = r.project; P.look = normLook(P.look); (r.ids || []).forEach(id => { frameVer[id] = (frameVer[id] || 0) + 1; }); selectedFrameId = r.ids?.[0] || selectedFrameId; S.phSel = null; }
+    if (P?.id === pid && !editModeOpen) render();
+    toast(`Added ${r.ids.length} frame${r.ids.length === 1 ? '' : 's'} (${r.ids.join(', ')})`);
+    loadList();
+  } catch (e) { S.partBusy = null; if (P?.id === pid && !editModeOpen) render(); toast(e.message || String(e), { err: true }); }
+}
 function selIndex(its) {
   if (S.phSel != null) { const k = its.findIndex(x => x.ph && x.k === S.phSel); if (k >= 0) return k; }
   const k = its.findIndex(x => x.f && x.f.id === selectedFrameId);
@@ -1128,7 +1171,7 @@ function framesView() {
        <button class="nx-nav l" data-step="-1" ${si > 0 ? '' : 'disabled'} aria-label="Previous frame" data-tip="Previous frame">${I('back')}</button><button class="nx-nav r" data-step="1" ${si < its.length - 1 ? '' : 'disabled'} aria-label="Next frame" data-tip="Next frame">${I('chev')}</button>`;
   m.innerHTML = `<div class="nx-top">${topLeftHTML()}<span class="nx-sp"></span><div class="nx-topr" style="display:flex;gap:8px;align-items:center">${laImportBtn()}${exportSplit()}${EMBED ? `<div class="nx-split"><button class="nx-btn primary" id="laSendBtn" data-layers ${studioFrames().length ? '' : 'disabled'} data-tip="${fsel.size ? 'The picked frames go to Animate as layered PSDs' : toAnimate() ? 'Every frame goes to Animate as a layered PSD (⌘ / ⇧ click frames to send only some)' : 'LA Studio turns every frame into a layered PSD'}" class="tip-l">${fsel.size ? (toAnimate() ? `Send ${fsel.size} to Animate` : `Make layers of ${fsel.size}`) : SEND()}</button><button class="nx-btn primary car" data-layersmenu ${studioFrames().length ? '' : 'disabled'} aria-label="${SEND()}: only some frames" data-tip="Only some frames" class="tip-l">${I('down')}</button></div>` : ''}<button class="nx-ib" data-vmore aria-label="More" data-tip="More" class="tip-l">${I('more')}</button></div></div>
   <div class="nx-row" style="--lw:${S.lw}px">
-    ${leftOn ? `<div class="nx-pan nx-left"><div class="nx-ph"><b>${head}</b><small>${nLines} lines · ${its.length} frames</small><button class="nx-ib" data-escript data-tip="Edit script">${I('pencil')}</button></div>${pdfRow}<div class="nx-lines" id="nxLines">${G.list.map(grp).join('')}</div><span class="nx-resz" data-resz></span></div>` : ''}
+    ${leftOn ? `<div class="nx-pan nx-left"><div class="nx-ph"><b>${head}</b><small>${nLines} lines · ${its.length} frames</small>${S.partBusy === P.id ? `<span class="nx-partbusy"><span class="nx-spin" aria-hidden="true"></span>Making frames…</span>` : `<button class="nx-ib" data-partgen data-tip="Make frames for a part of the script that has none (or select lines below)">${I('plus')}</button>`}<button class="nx-ib" data-escript data-tip="Edit script">${I('pencil')}</button></div>${pdfRow}<div class="nx-lines" id="nxLines">${G.list.map(grp).join('')}</div><span class="nx-resz" data-resz></span></div>` : ''}
     <div class="nx-pan nx-mid"><div class="nx-stage"><div class="nx-vsw"><div class="nx-view"><button class="${S.strip === 'strip' ? 'on' : ''}" data-strip="strip" data-tip="One frame">${I('strip')}</button><button class="${S.strip === 'grid' ? 'on' : ''}" data-strip="grid" data-tip="All frames" class="tip-l">${I('grid')}</button></div></div>${stage}</div>
     ${S.strip === 'grid' ? '' : `<div class="nx-film" id="nxFilm">${its.map((x, i) => `<button class="nx-fth${i === si ? ' on' : ''}${x.ph ? ' nx-shim' : ''}${x.f && fsel.has(String(x.f.id)) ? ' sel' : ''}" data-pick="${i}"${x.f ? ` data-fid="${E(x.f.id)}"` : ''}${x.f?.imported ? ` draggable="true" data-fmove="${E(x.f.id)}"` : ''} aria-label="Frame ${x.i + 1}${x.f?.imported ? ' (imported)' : ''}">${thumb(x, 280)}<i>${x.i + 1}</i>${x.f?.imported ? `<span class="nx-impb" data-tip="Imported: ${E(x.f.imported.name || '')}">${I('imported')}</span>` : ''}</button>`).join('')}</div>`}</div>
   </div>
@@ -1138,6 +1181,7 @@ function framesView() {
   updateDock();
   nxUndoBar();
   fitBig();
+  bindPartSelect();
   q1('.nx-grp.on')?.scrollIntoView({ block: 'nearest' });
   q1('.nx-fth.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   m.onclick = e => {
@@ -1150,6 +1194,8 @@ function framesView() {
     const go = t.closest('[data-gopen]'); if (go) { const x = its[+go.dataset.gopen]; return x?.f && openEditMode(x.f.id); }
     if (t.closest('[data-fselx]')) { S.fsel = new Set(); return render(); }
     if (t.closest('[data-fsend]')) return makeLayers(studioFrames().map(f => String(f.id)).filter(id => fsel.has(id)));
+    if (t.closest('[data-partgen]')) return partWin('');
+    if (t.closest('#nxLines') && String(getSelection() || '').trim().length >= 12) return;   // selecting lines (to make frames for them), not picking a frame
     const pk = t.closest('[data-pick]');
     if (pk && (e.metaKey || e.ctrlKey || e.shiftKey)) {      // ⌘-click adds / removes a frame, ⇧-click picks the run from the last one
       const i = +pk.dataset.pick, x = its[i]; if (!x?.f) return;
@@ -1665,7 +1711,8 @@ function inspectorHTML(r, el, f) {
     <span class="lab">Typography</span><div class="nx-irow"><select data-st="family" aria-label="Font">${fams.map(x => `<option${x === fam ? ' selected' : ''}>${E(x)}</option>`).join('')}</select><select data-st="weight" aria-label="Weight">${W.map(([v, n]) => `<option value="${v}"${v === wt ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
     <div class="nx-irow">${num('size', 'Size', parseFloat(cs.fontSize), 'px')}<div class="nx-seg sm" data-al>${['left', 'center', 'right'].map(a => `<button type="button" data-align="${a}" class="${al === a ? 'on' : ''}" aria-label="Align ${a}">${I('al' + a)}</button>`).join('')}</div></div>
     <div class="nx-irow">${col('color', 'Text colour', hex(tel instanceof SVGElement ? cs.fill : cs.color))}</div>`;
-  h += `<span class="lab">Position and size</span><div class="nx-irow">${num('x', 'X', rc.left)}${num('y', 'Y', rc.top)}${num('w', 'W', rc.width)}</div>`;
+  h += `<span class="lab">Position and size</span><div class="nx-irow">${num('x', 'X', rc.left)}${num('y', 'Y', rc.top)}${num('w', 'W', rc.width)}</div>
+    <div class="nx-irow nx-scr"><span>Centre on screen</span><div class="nx-seg sm"><button type="button" data-lcentre="x" data-tip="Centre on the screen, left to right" aria-label="Centre on screen horizontally">${I('schh')}</button><button type="button" data-lcentre="y" data-tip="Centre on the screen, top to bottom" aria-label="Centre on screen vertically">${I('schv')}</button></div></div>`;
   h += `<span class="lab">Opacity and order</span><div class="nx-irow">${num('o', 'Opacity', Math.round((parseFloat(cs.opacity) || 0) * 100), '%')}<div class="nx-seg sm"><button type="button" data-lorder="-1" data-tip="Send backward" aria-label="Send backward">${I('sendback')}</button><button type="button" data-lorder="1" data-tip="Bring forward" aria-label="Bring forward">${I('fwd')}</button></div></div>`;
   if (sort === 'box' || sort === 'text') h += `<span class="lab">Fill and stroke</span><div class="nx-irow">${col('fill', 'Fill', hex(bcs.backgroundColor))}${col('stroke', 'Stroke', bc)}${num('strokeW', 'W', bw, 'px')}</div>`;
   if (sort === 'picture' || sort === 'drawing') h += `<span class="lab">Replace with an image</span><div class="nx-rep sm"><div class="nx-upl${f ? ' has' : ''}" data-upl><span class="tile">${f ? `<img src="${f.url}" alt=""><span class="rm" data-rmimg data-tip="Remove this image">${I('trash')}</span>` : I('upload')}</span><span class="tx"><b>${f ? E(f.file.name) : 'Upload or drop an image'}</b></span><input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden data-repin><button class="nx-tbtn${f ? '' : ' off'}" data-repapply>Replace</button></div></div>`;
@@ -1734,6 +1781,19 @@ async function layerStyle(L, k, v, live) {
   saveLayer(L2, el, live ? '' : 'Layer changed');
   if (L2 !== L) setTimeout(renderCanvasLayerList, 60);      // the frame was just made editable: show the new row's values
   try { frameDoc()?.defaultView?.dispatchEvent(new Event('resize')); } catch (_) {}
+}
+/* centre a layer on the screen (the 1920×1080 frame), not inside its own box: words are centred by where they really are
+   (a wide text box with left-aligned words would otherwise not move them), anything else by its box. It moves the layer
+   the same way X / Y do, so undo, reset and the PSD treat it like any move. */
+async function layerCentre(L, axis) {
+  const { el } = await editableEl(L); if (!el) return;
+  const doc = el.ownerDocument, win = doc.defaultView, W = win.innerWidth || doc.documentElement.clientWidth, H = win.innerHeight || doc.documentElement.clientHeight;
+  const box = el.getBoundingClientRect(); let rc = box;
+  if (layerSort(el) === 'text') { try { const r = doc.createRange(); r.selectNodeContents(el); const t = r.getBoundingClientRect(); if (t.width && t.height) rc = t; } catch (_) {} }
+  const d = axis === 'x' ? W / 2 - (rc.left + rc.width / 2) : H / 2 - (rc.top + rc.height / 2);
+  if (Math.abs(d) < 0.5) return toast('Already centred');
+  await layerStyle(L, axis, Math.round((axis === 'x' ? box.left : box.top) + d));
+  setTimeout(renderCanvasLayerList, 60);
 }
 async function layerHide(L) {
   let { L: L2, el } = await editableEl(L); if (!el) return;
@@ -1942,6 +2002,7 @@ function bindLayerPanel() {
     if (e.target.closest('[data-lseldel]')) return deletePicked();
     if (e.target.closest('[data-lfind]')) return findGroups();
     const ord = e.target.closest('[data-lorder]'); if (ord) { const L0 = layerOf(ord); return L0 && layerOrder(L0, +ord.dataset.lorder); }
+    const cen = e.target.closest('[data-lcentre]'); if (cen) { const L0 = layerOf(cen); return L0 && layerCentre(L0, cen.dataset.lcentre); }
     const gh = e.target.closest('.nx-lg');
     if (gh) { const g = gh.dataset.gname;
       if (e.target.closest('[data-geye]')) return groupHide(g);

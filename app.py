@@ -2594,6 +2594,66 @@ async def frame_detach(pid: int, fid: str, req: Request):
     return new
 
 
+@app.post("/api/projects/{pid}/frames-for-part")
+async def frames_for_part(pid: int, req: Request):
+    """Frames for a part of the script / storyboard the team picked (one Claude missed): added among the others at their
+    time, with their storyboard rows. Nothing else changes."""
+    b = await req.json()
+    part = str(b.get("text") or "").strip()
+    if len(part) < 8:
+        raise HTTPException(400, "Pick a bit more of the script.")
+    _busy_check(pid)
+    p = await _db_call(load, pid)
+    theme = p["theme"]
+    spec = p.get("spec") or {}
+    sb = p.get("storyboard") or ""
+    try:
+        out = await asyncio.to_thread(claude_client.frames_for_part, THEMES / theme, spec, sb, p.get("script") or "",
+                                      part, str(b.get("note") or ""), episode_transcript=_episode_transcript_for_project(pid))
+    except Exception as e:
+        _raise_claude_gateway(e)
+    p = await _db_call(load, pid)          # the frames as they are now (someone may have edited meanwhile)
+    spec = p.get("spec") or {}
+    frames = [f for f in spec.get("frames") or [] if isinstance(f, dict)]
+    have = {str(f.get("id")) for f in frames}
+    new = [f for f in out["frames"] if str(f.get("id")) not in have]
+    spec2 = claude_client.finalize_spec(THEMES / theme, {**spec, "frames": new}, sb, p.get("look") or {})
+    new = [f for f in spec2.get("frames") or [] if isinstance(f, dict)]
+    if not new:
+        raise HTTPException(502, "Claude's frames for that part could not be used. Try again, or add a note.")
+    if claude_client.is_z1_hindi_theme(THEMES / theme):   # Zero1 Hindi: the new frames' pictures are made too
+        g_all = out.get("gen") or {}
+        done = []
+        for f in new:
+            keys = set(z1_plates.GEN_RE.findall(json.dumps(f, ensure_ascii=False)))
+            f = {**f, "gen": {k: v for k, v in g_all.items() if k in keys and isinstance(v, dict)}}
+            try:
+                f, spec = await _z1_after_edit(pid, spec, f, False)
+            except Exception as e:
+                print(f"frames-for-part: pictures not made for {f.get('id')}: {e}", flush=True)
+                f.pop("gen", None)
+            done.append(f)
+        new = done
+    elif out.get("gen"):
+        spec = {**spec, "gen": {**(spec.get("gen") or {}), **out["gen"]}}
+    merged = sorted(frames + new, key=lambda f: claude_client._frame_id_key(f.get("id")))
+    spec = {**spec, "frames": merged}
+    rows = [r for r in out.get("storyboard_rows") or [] if r.strip()]
+    if rows:   # each new row goes where its time is
+        def _t(line):
+            m = re.search(r"(?<![\d.])(\d{1,3}):(\d{2})", line)
+            return int(m.group(1)) * 60 + int(m.group(2)) if m else None
+        lines = sb.splitlines()
+        for r in rows:
+            t = _t(r)
+            at = next((i for i, l in enumerate(lines) if t is not None and (_t(l) or -1) > t), len(lines))
+            lines.insert(at, r)
+        sb = "\n".join(lines)
+    ids = [str(f.get("id")) for f in new]
+    await _db_call(save, pid, who(req), f"frames added for a part of the script: {', '.join(ids)}", spec=spec, storyboard=sb)
+    return {"ids": ids, "project": await _db_call(load, pid)}
+
+
 @app.post("/api/projects/{pid}/frames/{fid}/psd-names")
 async def frame_psd_names(pid: int, fid: str, req: Request):
     """The layer names Edit layers shows ({mf path or "#spec idx": name}) and the kit decorations it shows as one group:

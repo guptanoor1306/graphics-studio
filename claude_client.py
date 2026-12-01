@@ -1559,6 +1559,80 @@ def patch_until_clean(
     return out
 
 
+PART_TOOL = {
+    "name": "submit_part_frames",
+    "description": "The new frames for the part of the script / storyboard the team picked, and their storyboard rows.",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "frames": {"type": "array", "items": {"type": "object"},
+                       "description": "each new frame as complete frame JSON in spec_format.md, with a NEW timestamp id (m.ss, or m.ss_b)"},
+            "storyboard_rows": {"type": "array", "items": {"type": "string"},
+                                "description": "one storyboard row per new frame, in the same form as the storyboard's rows (~m:ss … → frame id)"},
+            "gen": {"type": "object", "description": "prompts for any NEW gen:<key> pictures the new frames use (kits that use gen); else {}"},
+        },
+        "required": ["frames", "storyboard_rows"],
+    },
+}
+
+
+def frames_for_part(theme_dir: pathlib.Path, spec: dict, storyboard: str, script: str, part: str, note: str = "",
+                    *, episode_transcript: dict | None = None) -> dict:
+    """The team picked a part of the script / storyboard that has no graphic yet: make frames for just that part, in the
+    kit's own frame format and style, at the right time. Existing frames are not touched."""
+    frames = [f for f in (spec or {}).get("frames") or [] if isinstance(f, dict)]
+    ids = [str(f.get("id")) for f in frames]
+    examples = json.dumps(frames[:3], ensure_ascii=False, separators=(",", ":"))[:9000]
+    msg = (
+        "The video already has these frames (ids, in order): " + ", ".join(ids[:400]) + "\n\n"
+        "The team picked this part of the script / storyboard. It should have graphics but has none:\n"
+        f"<<<\n{part.strip()[:6000]}\n>>>\n"
+        + (f"Their note: {note.strip()[:1000]}\n" if note.strip() else "")
+        + "\nMake the frames this part needs, following SKILL.md and spec_format.md exactly, the same way the frames "
+        "below were made (same kit fields, same look). Only this part: do not remake or change other frames. Give each "
+        "new frame a NEW timestamp id (m.ss) for when its line is said - from the transcript when there is one, else "
+        "from the storyboard's times around it - never an id already used. Copy numbers exactly from the script. "
+        "Give one storyboard row per new frame, written like the storyboard's rows.\n\n"
+        f"Example frames (format only):\n{examples}\n\n"
+        f"Storyboard:\n{(storyboard or '')[:14000]}\n\n"
+        f"Script:\n{(script or '')[:16000]}"
+    )
+    msg = _inject_transcript(msg, episode_transcript)
+    content: list[dict] = list(_style_image_blocks(theme_dir)) + [{"type": "text", "text": msg}]
+    r = _messages_create(label="part-frames", model=LIGHT_MODEL, max_tokens=24000, system=_system(theme_dir),
+                         tools=[PART_TOOL], tool_choice=_tool_choice(PART_TOOL["name"]),
+                         messages=[{"role": "user", "content": content}])
+    out = _tool_input(r, PART_TOOL["name"])
+    new = [f for f in out.get("frames") or [] if isinstance(f, dict)]
+    if not new:
+        raise ValueError("Claude made no frames for that part. Pick a bit more of the script, or add a note.")
+    used = set(ids)
+    for f in new:   # an id already used: the next free state of that time
+        fid = str(f.get("id") or "").strip() or "0.00"
+        base, n = re.sub(r"_[a-z]$", "", fid), 0
+        while fid in used:
+            n += 1
+            fid = f"{base}_{'bcdefghijklmnopqrstuvwxyz'[min(n - 1, 24)]}"
+        f["id"] = fid
+        used.add(fid)
+    return {"frames": new, "storyboard_rows": [str(x) for x in out.get("storyboard_rows") or []],
+            "gen": out.get("gen") if isinstance(out.get("gen"), dict) else {}}
+
+
+def finalize_spec(theme_dir: pathlib.Path, spec: dict, storyboard: str, look: dict) -> dict:
+    """What the storyboard step does to a kit's spec after Claude writes it (so frames added later look the same)."""
+    if is_zo_product_theme(theme_dir):
+        from mf_studio import compact_zo_spec_for_studio
+        sp = compact_zo_spec_for_studio(spec)
+        if isinstance(look, dict) and look.get("plate") and isinstance(sp.get("look"), dict):
+            sp["look"].setdefault("plate", look["plate"])
+        return sp
+    if (is_z1_hindi_theme(theme_dir) or is_hindi_fa_theme(theme_dir) or is_hindi_charts_theme(theme_dir)
+            or is_mf_theme(theme_dir)):
+        return spec
+    return enrich_spec(_merge_user_look(spec, look or {}), storyboard or "")
+
+
 def mf_fix_pictures(theme_dir: pathlib.Path, out: dict, script: str = "") -> dict:
     """MF: frames that asked for a chart as a picture are rewritten as html (only those frames, one small call)."""
     issues = mf_picture_issues(out.get("spec") or {})
@@ -2024,7 +2098,66 @@ def _storyboard_pdf_batch_once(
     }
 
 
-def storyboard(
+_TS_ID = re.compile(r"^\d+\.\d{2}(?:_[a-z])?$")
+
+
+def timestamp_ids(out: dict) -> dict:
+    """Frames are named by when they come in the video (0.21, 1.41, 1.41_b), the way Varsity's are, on every channel.
+    A kit that numbers its frames (ZO: s01, a02; reels: 01) gets the time of the storyboard row that points at the frame
+    ("~0:24 – FSS – … → s03" → 0.24; 0:66 → 1.06). Frames that already have timestamp ids, or with no time in the
+    storyboard, keep theirs; the storyboard text follows the new ids."""
+    spec = (out or {}).get("spec")
+    frames = spec.get("frames") if isinstance(spec, dict) else None
+    sb = (out or {}).get("storyboard") or ""
+    if not isinstance(frames, list) or not frames or not isinstance(sb, str):
+        return out
+    ids = [str(f.get("id") or "") for f in frames if isinstance(f, dict)]
+    if not ids or sum(bool(_TS_ID.match(i)) for i in ids) >= len(ids) / 2:
+        return out
+    at: dict[str, int] = {}
+    for line in sb.splitlines():
+        m = re.search(r"(?<![\d.])(\d{1,3}):(\d{1,3})(?![\d])", line)
+        arrow = re.search(r"(?:→|->)\s*(.+)$", line)
+        if not m or not arrow:
+            continue
+        sec = int(m.group(1)) * 60 + int(m.group(2))
+        for tok in re.findall(r"[A-Za-z0-9_.\-]+", arrow.group(1)):
+            if tok in ids and tok not in at:
+                at[tok] = sec
+    if len(at) < len(ids) / 2:
+        return out
+    used: dict[str, int] = {}
+    new_of: dict[str, str] = {}
+    taken = {i for i in ids if i not in at}
+    for f in frames:
+        old = str(f.get("id") or "")
+        if old not in at:
+            continue
+        base = f"{at[old] // 60}.{at[old] % 60:02d}"
+        n = used.get(base, 0)
+        nid = base if n == 0 else f"{base}_{'bcdefghijklmnopqrstuvwxyz'[min(n - 1, 24)]}"
+        while nid in taken:
+            n += 1
+            nid = f"{base}_{'bcdefghijklmnopqrstuvwxyz'[min(n - 1, 24)]}"
+        used[base] = n + 1
+        taken.add(nid)
+        new_of[old] = nid
+        f["id"] = nid
+    if new_of:
+        pat = re.compile(r"(?<![A-Za-z0-9_.\-])(" + "|".join(re.escape(k) for k in sorted(new_of, key=len, reverse=True)) + r")(?![A-Za-z0-9_\-])")
+        out["storyboard"] = "\n".join(
+            (l[:a.start()] + pat.sub(lambda m: new_of[m.group(1)], l[a.start():])) if (a := re.search(r"→|->", l)) else l
+            for l in sb.splitlines())
+        print(f"storyboard: frames named by time ({len(new_of)}): " + ", ".join(f"{k}→{v}" for k, v in list(new_of.items())[:8]), flush=True)
+    return out
+
+
+def storyboard(theme_dir: pathlib.Path, script: str, look: dict, notes: str = "", *,
+               episode_transcript: dict | None = None) -> dict:
+    return timestamp_ids(_storyboard(theme_dir, script, look, notes, episode_transcript=episode_transcript))
+
+
+def _storyboard(
     theme_dir: pathlib.Path,
     script: str,
     look: dict,
@@ -2101,6 +2234,9 @@ def storyboard(
             (
             f"Notes: {notes or 'none'}\n\n"
             "Make the graphics for this video following SKILL.md exactly.\n"
+            "Frame ids are the beat's timestamp m.ss (0.24, 1.06; a second frame at the same time 1.06_b), from the "
+            "transcript when there is one, else estimated from the script at ~150 words a minute; every storyboard row "
+            "starts with its ~m:ss and ends → frame id.\n"
             "\n"
             f"SCRIPT:\n{script}"
             ),
@@ -2132,7 +2268,8 @@ def storyboard(
                 "GRAPHICS STUDIO RULES (Zero1 reel):\n"
                 "- Canvas 1080×1920. spec.frames ONLY for static graphics: fss, html, ost, anchor.\n"
                 "- Do NOT put footage, screen, or repeat in spec.frames — storyboard text only.\n"
-                "- Number frames 01, 02… in storyboard row order. Each graphic needs rich `html` (centred safe zone).\n"
+                "- Frame ids = the beat's timestamp m.ss (0.05, 0.12; same time again 0.12_b), from the transcript or estimated "
+                "at ~150 words a minute; storyboard rows start ~m:ss and end → frame id. Each graphic needs rich `html` (centred safe zone).\n"
                 "- Copy numbers exactly from script / data sheet. One theme for the whole reel.\n"
                 "- Use data-mf-path on major blocks in html for studio layer editing.\n\n"
                 "Follow SKILL.md + references/spec_format.md + Reel_Graphics_Rules.md.\n\n"
