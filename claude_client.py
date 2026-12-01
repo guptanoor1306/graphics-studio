@@ -1758,6 +1758,11 @@ def _pdf_batch_rules(theme_dir: pathlib.Path, look: dict) -> str:
         return (
             "Make the graphics for this video following SKILL.md exactly.\n"
             "The attached PDF is the team's storyboard.\n"
+            "- Frame id = the PDF row's timestamp (1:41 → \"1.41\"; a second frame at the same time 1.41_b). A row with no "
+            "time: the time worked out from the rows around it. Never number frames 01, s01.\n"
+            "- storyboard: one row per PDF row, in PDF order: \"~m:ss – <FSS / OST / footage / screen> – <the row's script "
+            "line, word for word> → <frame id>\" (no → for rows with no graphic).\n"
+            "- On every frame put \"vo\": the row's script line, word for word.\n"
         )
     if is_mf_theme(theme_dir):
         look_line = (look.get("look_line") or "").strip()

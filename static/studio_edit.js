@@ -626,6 +626,11 @@
       true
     );
 
+    /* pressing on a layer to drag it must not start selecting its words (the blue highlight that made a drag look stuck);
+       double-click still edits the words, and words being edited can still be selected */
+    document.addEventListener("selectstart", (e) => {
+      if ((pending || drag) && !(e.target && e.target.closest && e.target.closest(".studio-inline-edit,[contenteditable='true']"))) e.preventDefault();
+    }, true);
     document.addEventListener("pointermove", (e) => {
       if (pending && !drag && e.pointerId === pending.pointerId) {
         const dx = e.clientX - pending.startX;
@@ -633,6 +638,8 @@
         if (Math.hypot(dx, dy) < DRAG_PX) return;
         drag = pending;
         pending = null;
+        try { const sel = document.getSelection(); if (sel && !sel.isCollapsed) sel.removeAllRanges(); } catch (_) {}
+        document.documentElement.classList.add("studio-noselect");
         if (svgPart(drag.el)) {   // a shape inside a drawing (a chart line, a bar, an axis label): moved with an SVG translate
           const m = /translate\(\s*(-?[\d.]+)[ ,]+(-?[\d.]+)\s*\)/.exec(drag.el.getAttribute("transform") || "");
           const ctm = drag.el.ownerSVGElement.getScreenCTM();
@@ -716,6 +723,7 @@
         pending = null;
         return;
       }
+      document.documentElement.classList.remove("studio-noselect");
       if (!drag || (e.pointerId != null && e.pointerId !== drag.pointerId)) return;
       const el = drag.el;
       const idx = drag.idx;
@@ -740,7 +748,7 @@
       if (e.target.closest && e.target.closest(".studio-editable")) e.preventDefault();
     }, true);
     const st = document.createElement("style");
-    st.textContent = ".studio-editable{touch-action:none;-webkit-user-drag:none}.studio-editable img{-webkit-user-drag:none;user-select:none}"
+    st.textContent = ".studio-editable{touch-action:none;-webkit-user-drag:none}.studio-editable img{-webkit-user-drag:none;user-select:none}.studio-noselect,.studio-noselect *{user-select:none!important;-webkit-user-select:none!important;cursor:grabbing!important}"
       // a drawing (chart line) laid over labels: only its drawn strokes catch clicks, so the labels under it stay reachable
       + "svg.studio-editable[data-layer-type=html]{pointer-events:none}svg.studio-editable[data-layer-type=html] *{pointer-events:visiblePainted}";
     document.head.appendChild(st);
