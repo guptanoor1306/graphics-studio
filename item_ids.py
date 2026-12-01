@@ -12,7 +12,7 @@ import re
 
 # the first rule whose word appears in a block's type / class names gives its pieces' noun
 NOUN_RULES: list[tuple[str, str]] = [
-    ("list", "point"), ("recap", "point"), ("bullet", "point"),
+    ("nlabel", "point"), ("list", "point"), ("recap", "point"), ("bullet", "point"),
     ("coin", "coin"), ("card", "card"), ("people", "card"), ("catgrid", "card"), ("episode", "card"),
     ("calendar", "date"), ("date", "date"), ("month", "date"),
     ("notif", "notice"), ("notice", "notice"), ("alert", "notice"), ("toast", "notice"),
@@ -96,28 +96,81 @@ ITEM_JS = r"""(rules) => {
   const skip = el => el.closest('.plate, .decor, .deco, [data-decor], [aria-hidden="true"]') || el.ownerSVGElement;
   const vis = el => { const r = el.getBoundingClientRect(), s = getComputedStyle(el); return r.width >= 6 && r.height >= 6 && s.display !== 'none' && s.visibility !== 'hidden'; };
   const real = el => (el.innerText || '').trim() || [...el.querySelectorAll('img, svg, canvas')].concat(el.matches('img, svg, canvas') ? [el] : []).some(x => { const r = x.getBoundingClientRect(); return r.width >= 30 && r.height >= 30; });
-  const sig = el => el.tagName + '.' + (el.classList[0] || '');   // (its colour / state classes differ: blue, orange, active)
+  const STATE = /^(hl|highlight|active|on|off|sel|selected|dim|done|current|up|down|first|last|blue|orange|green|red|yellow|purple|pink|grey|gray|dark|light|big|small)$/i;
+  const sig = el => el.tagName + (['TR', 'LI'].includes(el.tagName) ? '' : '.' + ([...el.classList].find(c => !STATE.test(c)) || ''));   // (its colour / state classes differ: blue, orange, active, hl)
+  const head = el => el.matches('th, thead, thead *');   // a table's header row is never an item
   const typeOf = el => { const t = el.closest('[data-zo-t], [data-layer-type], [data-type], [data-t]');
     return t ? (t.dataset.zoT || t.dataset.layerType || t.dataset.type || t.dataset.t || '') : ''; };
-  const used = {};
+  const used = {}, root = document.querySelector('#stage') || document.body;
   const tagSet = (set) => {
     const p = set[0].parentElement, t = typeOf(p), cls = e => e.className && e.className.baseVal === undefined ? e.className : '';
-    let n = t ? noun(t) : 'item'; if (n === 'item') n = noun(cls(p) + ' ' + cls(set[0]));   // the block's type first (the storyboard CSV reads the same type from the spec) used[n] = (used[n] || 0) + 1; if (used[n] > 1) n = n + used[n];
+    let n = t ? noun(t) : 'item'; if (n === 'item') n = noun(cls(p) + ' ' + cls(set[0]));   /* the block's type first (the storyboard CSV reads the same type from the spec) */
+    used[n] = (used[n] || 0) + 1; if (used[n] > 1) n = n + used[n];   // a second set of the same kind: row2-1, row2-2 (ids stay unique)
+    /* a pie / bar chart's labels as value + name pairs (75% · Equity · 10% · Debt …): each pair is one slice / bar, and
+       the chart's drawn slices take the same ids in the same order */
+    const num = el => /^[\s+\-−₹$€%.,\d]+[%LKCrkm]*$/.test((el.innerText || '').trim());
+    const pairs = ['slice', 'bar'].some(x => n.startsWith(x)) && set.length >= 4 && set.length % 2 === 0 && set.every(e => !e.children.length)
+      && set.every((e, i) => num(e) === num(set[i % 2]) ) && num(set[0]) !== num(set[1]);
+    if (pairs) {
+      set.forEach((el, i) => { el.dataset.item = n + '-' + (Math.floor(i / 2) + 1); });
+      const svg = p.querySelector('svg'), parts = svg ? [...svg.querySelectorAll('path, rect, circle')].filter(x => { const f = getComputedStyle(x).fill; return f && f !== 'none'; }) : [];
+      if (parts.length === set.length / 2) parts.forEach((x, i) => { x.dataset.item = n + '-' + (i + 1); });
+      return;
+    }
     set.forEach((el, i) => { el.dataset.item = n + '-' + (i + 1); });
   };
   const sets = [];
-  const look = (el) => {
-    const kids = [...el.children].filter(k => !skip(k) && vis(k));
+  const repeated = (el) => {
+    const kids = [...el.children].filter(k => !skip(k) && !head(k) && vis(k));
     const by = {}; kids.forEach(k => { (by[sig(k)] = by[sig(k)] || []).push(k); });
-    const best = Object.values(by).filter(s => s.length >= 2 && s.filter(real).length >= 2).sort((a, b) => b.length - a.length)[0];
-    if (best && best.length >= Math.max(2, kids.length * 0.5)) { sets.push(best); return; }   // the outermost repeated pieces: their insides stay theirs
+    const cand = Object.values(by).filter(s => s.length >= 2 && s.filter(real).length >= 2).sort((a, b) => b.length - a.length);
+    const worded = cand.filter(s => s.every(e => (e.innerText || '').trim()))[0];   // pieces with words (list points among pictures)
+    if (worded && worded.length >= 3) return { best: worded, kids };
+    if (el === root) return { best: null, kids };   // on the stage itself only labels with words count (not its pictures and shapes)
+    const best = cand[0];
+    return best && best.length >= Math.max(2, kids.length * 0.5) ? { best, kids } : { best: null, kids };
+  };
+  const inner = el => { const q = [el]; while (q.length) { const x = q.shift(); if (x !== el) { const r = repeated(x); if (r.best) return r.best; } q.push(...[...x.children].filter(k => !skip(k) && vis(k))); } return null; };
+  const look = (el) => {
+    const { best, kids } = repeated(el);
+    if (best) {   // the outermost repeated pieces: their insides stay theirs
+      /* a chart made of small charts (up / down panels, each with its bars): the items are the bars, each with its value
+         and label - "each bar is one item" - not the panels */
+      const t = noun(typeOf(best[0]) + ' ' + (best[0].parentElement.className || ''));
+      const subs = ['bar', 'slice'].includes(t) ? best.map(inner) : [];
+      if (subs.length && subs.every(x => x && x.length >= 2)) { sets.push(subs.flat()); return; }
+      sets.push(best); return;
+    }
     kids.forEach(look);
   };
-  const root = document.querySelector('#stage') || document.body;
-  [...root.children].filter(k => !skip(k)).forEach(look);
+  look(root);   // (pieces can sit right on the stage: a kit that places each label itself)
   sets.forEach(tagSet);
-  const h = [...root.querySelectorAll('.heading, .title, h1, h2, [data-zo-t="heading"], [data-layer-type="heading"]')].find(e => !skip(e) && vis(e) && !e.closest('[data-item]') && (e.innerText || '').trim());
+  /* a line chart: each line (its own stroke in the chart's drawing) is an item, line-1, line-2 … left to right by where it starts */
+  root.querySelectorAll('svg').forEach(svg => {
+    if (skip(svg.parentElement || svg) || svg.closest('[data-item]')) return;
+    if (!/chart|line|graph|trend|plot/i.test(typeOf(svg) + ' ' + (svg.parentElement.className || '') + ' ' + (svg.getAttribute('class') || ''))) return;   // only a chart's drawing
+    const r = svg.getBoundingClientRect(); if (r.width < 300 || r.height < 150) return;
+    const lines = [...svg.querySelectorAll('polyline, path, line')].filter(x => { const cs = getComputedStyle(x), b = x.getBoundingClientRect();
+      return cs.stroke && cs.stroke !== 'none' && (cs.fill === 'none' || cs.fill === 'transparent' || x.tagName === 'polyline' || x.tagName === 'line') && b.width >= 0.4 * r.width; });
+    if (lines.length < 1) return;
+    let n = 'line'; used[n] = (used[n] || 0) + 1; if (used[n] > 1) n = n + used[n];
+    lines.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).forEach((x, i) => { x.dataset.item = n + '-' + (i + 1); });
+  });
+  const h = [...root.querySelectorAll('.heading, .title, h1, h2, [data-zo-t="heading"], [data-layer-type="heading"], [data-zo-t*="title"] [class*="title"]')].find(e => !skip(e) && vis(e) && !e.closest('[data-item]') && (e.innerText || '').trim());
   if (h) h.dataset.item = 'heading';
+  /* a frame with no repeated pieces (most beside-presenter frames: a lead line and a big line, a caption and its second
+     line): its first line of words is the heading and each other line is an item, line-1, line-2 … in reading order,
+     so each one can come in on its own words. Up to 6 lines; a paragraph stays one piece. */
+  if (!root.querySelector('[data-item]:not([data-item="heading"])')) {
+    const leaves = [...root.querySelectorAll('*')].filter(e => !skip(e) && vis(e) && !head(e) && !e.closest('[data-item]')
+      && [...e.childNodes].some(c => c.nodeType === 3 && c.textContent.trim())).map(e => { let b = e; while (b.parentElement && b.parentElement !== root && getComputedStyle(b).display === 'inline') b = b.parentElement; return b; });
+    const blocks = [...new Set(leaves)].filter((e, i, a) => !a.some(o => o !== e && o.contains(e)));
+    blocks.sort((a, b) => { const A = a.getBoundingClientRect(), B = b.getBoundingClientRect(); return (A.top - B.top) || (A.left - B.left); });
+    if (blocks.length >= 2 && blocks.length <= 6) {
+      let k = 0;
+      blocks.forEach((b, i) => { if (i === 0 && !h) b.dataset.item = 'heading'; else if (!b.closest('[data-item="heading"]')) b.dataset.item = 'line-' + (++k); });
+    } else if (blocks.length === 1 && !h) blocks[0].dataset.item = 'heading';
+  }
   /* each piece made of several layers (a list row: its badge, icon and words) becomes one group in the PSD, named by its
      words, so Animate moves it as one; not where the person made their own groups */
   const own = '[data-psd-group], [data-psd-merge]', names = new Set();
