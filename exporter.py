@@ -40,7 +40,7 @@ FLATTEN_JS = r"""(overlay) => {
 }"""
 
 
-EXPORT_V = "psdnames-1"   # raise when what the export page holds changes: frames cached before are made again
+EXPORT_V = "psdnames-2"   # raise when what the export page holds changes: frames cached before are made again
 
 PSD_NAMES_JS = r"""() => {
   const tag = document.getElementById('psd-names'); if (!tag) return 0;
@@ -56,7 +56,7 @@ PSD_NAMES_JS = r"""() => {
     const i = k.indexOf('>'); if (i < 0) return [];
     const r = rootOf(k.slice(0, i)), el = r && byPath(r, k.slice(i + 1)); return el ? [el] : []; };
   let n = 0;
-  Object.entries(d.names || {}).forEach(([k, v]) => find(k).forEach(el => { if (!el.hasAttribute('data-psd-name')) { el.setAttribute('data-psd-name', String(v).slice(0, 80)); n++; } }));
+  Object.entries(d.names || {}).forEach(([k, v]) => find(k).forEach(el => { if (!el.hasAttribute('data-psd-name')) { el.setAttribute('data-psd-name', String(v).replace(/\//g, '\u2215').slice(0, 80)); n++; } }));
   const deco = d.deco || [], dg = el => { if (!el.closest('[data-psd-group]')) el.setAttribute('data-psd-group', 'Decorations'); };
   deco.forEach(k => find(k).forEach(dg));
   if (deco.some(k => k.charAt(0) === '#')) document.querySelectorAll('#decor > *').forEach(dg);

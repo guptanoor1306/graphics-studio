@@ -2302,6 +2302,7 @@ function groupUnits(d) {
   U.forEach(u => {
     const cls = (u.el.getAttribute('class') || '') + ' ' + (u.el.id || '') + ' ' + (u.L.label || ''), a = LG.area(u.box);
     if (isDecor(u.el)) u.role = 'decor';
+    else if (u.kind === 'image' && /(anchor|presenter|cutout|stand-?in|host)/i.test(cls + ' ' + u.name)) u.role = 'bg';   // the stand-in presenter: never with content
     else if (u.kind !== 'text' && (a >= 0.9 * canvas || /(^|[\s_-])(bg|background|backdrop|texture|grain)([\s_-]|$)/i.test(cls))) u.role = 'bg';
     else if (u.kind !== 'text' && /(^|[\s_-])grid([\s_-]|$)/i.test(cls)) u.role = 'grid';
     else if (u.kind === 'text') u.role = u.el.matches('h1,h2') || /(^|[\s_-])(title|heading|headline)([\s_-]|$)/i.test(cls) ? 'title' : 'text';
@@ -2343,7 +2344,8 @@ function planGroups({ U, W, H, kind }) {
   const heads = words.filter(u => u.role === 'title').length ? words.filter(u => u.role === 'title') : [...words].sort((a, b) => a.box[1] - b.box[1]).slice(0, 1).filter(u => u.box[1] < 0.22 * H);
   heads.forEach(t => {
     const hold = allu.filter(b => b !== t && !words.includes(b) && !used.has(b) && LG.inside(t.box, b.box, 0.9) && LG.area(b.box) < 0.2 * canvas);
-    const ks = [t, ...hold]; if (ks.length >= 2) { groups.push(['Title', ks]); ks.forEach(k => used.add(k)); }
+    const marks = hold.length ? allu.filter(m => m !== t && !hold.includes(m) && !used.has(m) && !words.includes(m) && hold.some(h => LG.inside(m.box, h.box, 0.9) && LG.area(m.box) < 0.25 * LG.area(h.box))) : [];   // small marks on the heading's plate
+    const ks = [t, ...hold, ...marks]; if (ks.length >= 2) { groups.push(['Title', ks]); ks.forEach(k => used.add(k)); }
   });
   live = live.filter(u => !used.has(u));
   // Cells: each piece that is not a box goes to the smallest box that holds it
@@ -2360,9 +2362,12 @@ function planGroups({ U, W, H, kind }) {
     if (lines.filter(l => l.length >= 2).length >= 2) { cells.splice(cells.indexOf(c), 1); cells.push(...kids.map(x => ({ ...x, n: 0 }))); plates.push(c); }
   });
   const framesB = [...frames].map(u => u.box).concat(plates.map(c => c.box));
-  cells.filter(c => c.n >= 2).forEach(c => {   // a panel of many lines: the box and its lines stay loose
-    const tx = c.keys.slice(1).filter(isTx);
-    if (tx.length >= 4 && !tx.every(u => LG.NUM.test(u.name.trim() || 'x'))) { cells.splice(cells.indexOf(c), 1); c.keys.forEach(k => used.add(k)); plates.push(c); }
+  /* a box with 2+ lines of words said at different times (not just numbers: a value, a badge's number) is not one piece:
+     the box and its lines stay loose, each line comes in on its own words ("a box holding three bullets is three items") */
+  const said = u => isTx(u) && !LG.NUM.test(u.name.trim() || 'x');
+  cells.filter(c => c.n >= 2).forEach(c => {
+    const tx = c.keys.slice(1).filter(said).length + (c.keys[0].own && !LG.NUM.test(c.keys[0].name.trim() || 'x') ? 1 : 0);
+    if (tx >= 2) { cells.splice(cells.indexOf(c), 1); c.keys.forEach(k => used.add(k)); plates.push(c); }
   });
   const label = ks => { const w = ks.filter(k => isTx(k) || k.own); return LG.short(w.length ? w[0].name : ks[0].name) || 'piece'; };
   cells.filter(c => c.n >= 2).forEach(c => {   // a card: its own group
@@ -2373,13 +2378,19 @@ function planGroups({ U, W, H, kind }) {
   if (kind.includes('bar chart')) {
     const cl = LG.cluster(simple, (a, b) => LG.overlap(a, b, 0, 2));
     cl.forEach(g => { const ks = g.flatMap(c => c.keys); if (ks.length < 2) return;
-      const axis = g.length >= 3 && ks.every(k => ['text', 'cardText'].includes(k.role));
+      const axis = g.length >= 3 && ks.every(k => ['text', 'cardText'].includes(k.role));   // (a column of 3+ texts by a bar chart)
       groups.push([axis ? 'Axis' : 'Bar · ' + label(ks), ks]); ks.forEach(k => used.add(k)); });
   } else {
     const plate = c => framesB.find(f => LG.inside(c.box, f)) || null;
-    LG.cluster(simple, (a, b) => LG.overlap(a, b, 1, 3) && (LG.near(a, b, W) || (plate(a) && plate(a) === plate(b)))).forEach(g => {
+    /* look-alikes side by side (cards, bars, coins, tiles: same width within 10% and same height or a shared top / bottom)
+       are separate pieces, never one block */
+    const boxy = c => c.keys[0].kind !== 'text' && LG.area(c.box) >= 0.003 * canvas;
+    const alike = (a, b) => { const A = a.box, B = b.box, wa = A[2] - A[0], wb = B[2] - B[0], ha = A[3] - A[1], hb = B[3] - B[1];
+      return Math.abs(wa - wb) <= 0.1 * Math.max(wa, wb) && (Math.abs(ha - hb) <= 0.1 * Math.max(ha, hb) || Math.abs(A[1] - B[1]) <= 4 || Math.abs(A[3] - B[3]) <= 4); };
+    LG.cluster(simple, (a, b) => LG.overlap(a, b, 1, 3) && (LG.near(a, b, W) || (plate(a) && plate(a) === plate(b))) && !(boxy(a) && boxy(b) && alike(a, b))).forEach(g => {
       const ks = [...g].sort((a, b) => a.box[0] - b.box[0]).flatMap(c => c.keys), tx = ks.filter(isTx);
-      if (tx.length >= 5 && tx.length === ks.length && tx.filter(k => /\d/.test(k.name)).length >= 0.8 * tx.length) { groups.push(['Axis', ks]); ks.forEach(k => used.add(k)); return; }
+      const short = tx.filter(k => k.name.trim().length <= 8);   // an axis: 6+ short labels (70%+ of its words) with at most 2 other layers
+      if (short.length >= 6 && short.length >= 0.7 * tx.length && ks.length - tx.length <= 2) { groups.push(['Axis', ks]); ks.forEach(k => used.add(k)); return; }
       if (g.length > 8) return;                     // a long chain (bars, coins, dots): each keeps its own place in the cascade
       if (g.length >= 2 || ks.length >= 2) { groups.push(['Row · ' + label(ks), ks]); ks.forEach(k => used.add(k)); }
     });
