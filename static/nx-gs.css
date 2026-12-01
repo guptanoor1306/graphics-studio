@@ -934,3 +934,14 @@ body.nx .nx-fl .hint{font-weight:400;color:var(--mute);font-size:12px}
 /* dragging a group: one clear line where it will go (no flicker between zones) */
 .nx-dline{position:fixed;height:3px;border-radius:2px;background:var(--accent,#0071E3);pointer-events:none;z-index:9999;box-shadow:0 0 0 2px rgba(0,113,227,.18)}
 .nx-dline::before{content:"";position:absolute;left:-4px;top:-3px;width:9px;height:9px;border-radius:50%;background:var(--accent,#0071E3)}
+
+.nx-irow.nx-scr{align-items:center;justify-content:space-between}
+.nx-irow.nx-scr>span{font-size:12px;color:var(--mute,#6E6E73)}
+
+/* make frames for a part of the script */
+.nx-selchip{position:fixed;z-index:9000;display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:16px;border:0;background:var(--accent,#0071E3);color:#fff;font:500 13px/1 inherit;box-shadow:0 6px 18px rgba(0,0,0,.18);cursor:pointer}
+.nx-selchip svg{width:14px;height:14px}
+.nx-partbusy{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--mute,#6E6E73);margin-left:auto;margin-right:4px}
+.nx-partbusy .nx-spin{width:12px;height:12px}
+#nxLines .nx-gl,#nxLines .nx-gt{user-select:text}
+body.nx .nx-fl textarea{border:1px solid var(--line);border-radius:10px;padding:9px 12px;font:14px/1.45 inherit;resize:vertical}

@@ -21,7 +21,7 @@ const IC = {
   trash: '<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/>', pencil: '<path d="M10.5 3.5l2 2L6 12H4v-2z"/>',
   check: '<path d="M3.5 8.5l3 3 6-7"/>', x: '<path d="M4 4l8 8M12 4l-8 8"/>', undo: '<path d="M5.5 6.5H10a3 3 0 0 1 0 6H7"/><path d="M7.5 4L5 6.5 7.5 9"/>',
   redo: '<path d="M10.5 6.5H6a3 3 0 0 0 0 6h3"/><path d="M8.5 4L11 6.5 8.5 9"/>', regen: '<path d="M12.5 8a4.5 4.5 0 1 1-1.3-3.2M12.5 3v2.5H10"/>',
-  minus: '<path d="M3.5 8h9"/>', alleft: '<path d="M2.5 4h11M2.5 8h7M2.5 12h9"/>', alcenter: '<path d="M2.5 4h11M4.5 8h7M3.5 12h9"/>', alright: '<path d="M2.5 4h11M6.5 8h7M4.5 12h9"/>', eye: '<path d="M1.8 8s2.3-4.3 6.2-4.3S14.2 8 14.2 8s-2.3 4.3-6.2 4.3S1.8 8 1.8 8z"/><circle cx="8" cy="8" r="1.9"/>', eyeoff: '<path d="M6.3 4c.5-.2 1.1-.3 1.7-.3 3.9 0 6.2 4.3 6.2 4.3s-.6 1.1-1.7 2.2M10.4 11.6c-.7.4-1.5.7-2.4.7C4.1 12.3 1.8 8 1.8 8s.8-1.5 2.3-2.8M2.5 2.5l11 11"/>', lock: '<rect x="3.5" y="7.2" width="9" height="6.3" rx="1.4"/><path d="M5.6 7.2V5.3a2.4 2.4 0 014.8 0v1.9"/>', skip: '<circle cx="8" cy="8" r="5.5"/><path d="M4.2 11.8l7.6-7.6"/>', info: '<circle cx="8" cy="8" r="5.5"/><path d="M8 7.3v3.5M8 5.2v.1"/>', download: '<path d="M8 2.5v8M4.5 7.5L8 11l3.5-3.5M3 13.5h10"/>',
+  minus: '<path d="M3.5 8h9"/>', alleft: '<path d="M2.5 4h11M2.5 8h7M2.5 12h9"/>', alcenter: '<path d="M2.5 4h11M4.5 8h7M3.5 12h9"/>', alright: '<path d="M2.5 4h11M6.5 8h7M4.5 12h9"/>', schh: '<rect x="1.5" y="1.5" width="13" height="13" rx="2" stroke-opacity=".45"/><path d="M8 3.5v9"/><rect x="5" y="6" width="6" height="4" rx="1"/>', schv: '<rect x="1.5" y="1.5" width="13" height="13" rx="2" stroke-opacity=".45"/><path d="M3.5 8h9"/><rect x="6" y="5" width="4" height="6" rx="1"/>', eye: '<path d="M1.8 8s2.3-4.3 6.2-4.3S14.2 8 14.2 8s-2.3 4.3-6.2 4.3S1.8 8 1.8 8z"/><circle cx="8" cy="8" r="1.9"/>', eyeoff: '<path d="M6.3 4c.5-.2 1.1-.3 1.7-.3 3.9 0 6.2 4.3 6.2 4.3s-.6 1.1-1.7 2.2M10.4 11.6c-.7.4-1.5.7-2.4.7C4.1 12.3 1.8 8 1.8 8s.8-1.5 2.3-2.8M2.5 2.5l11 11"/>', lock: '<rect x="3.5" y="7.2" width="9" height="6.3" rx="1.4"/><path d="M5.6 7.2V5.3a2.4 2.4 0 014.8 0v1.9"/>', skip: '<circle cx="8" cy="8" r="5.5"/><path d="M4.2 11.8l7.6-7.6"/>', info: '<circle cx="8" cy="8" r="5.5"/><path d="M8 7.3v3.5M8 5.2v.1"/>', download: '<path d="M8 2.5v8M4.5 7.5L8 11l3.5-3.5M3 13.5h10"/>',
   doc: '<path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3M6 8.5h4M6 11h4"/>', wave: '<path d="M2.5 8h1M5 5.5v5M7.5 3v10M10 5.5v5M12.5 7.5v1"/>',
   upload: '<path d="M8 10.5v-8M4.5 6L8 2.5 11.5 6M3 13.5h10"/>', play: '<path d="M5.5 3.8l6.5 4.2-6.5 4.2z" fill="currentColor" stroke="none"/>', pause: '<path d="M5.5 4v8M10.5 4v8"/>',
   clock: '<circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/>', hash: '<path d="M6 2.5L5 13.5M11 2.5l-1 11M2.5 6h11M2 10h11"/>', video: '<rect x="2" y="3.5" width="9" height="9" rx="1.5"/><path d="M11 7l3-2v6l-3-2"/>',
@@ -1091,6 +1091,49 @@ function frameFileNames(ids, stem) {
   });
 }
 window.frameFileNames = frameFileNames;   // index.html's Export all names the zip's files the same way
+/* a part of the script / storyboard that has no graphic (Claude missed it): select its lines in the left panel (or press +
+   and paste it), and Claude makes frames for just that part; they are added among the others at their time */
+function bindPartSelect() {
+  const box = q1('#nxLines'); if (!box) return;
+  const chip = () => q1('.nx-selchip');
+  box.onmouseup = () => setTimeout(() => {
+    chip()?.remove();
+    const sel = getSelection(), txt = String(sel || '').trim();
+    if (txt.length < 12 || !sel.rangeCount || !box.contains(sel.getRangeAt(0).commonAncestorContainer) || S.partBusy) return;
+    const r = sel.getRangeAt(0).getBoundingClientRect(), c = document.createElement('button');
+    c.className = 'nx-selchip'; c.type = 'button'; c.innerHTML = `${I('sparkle') || I('plus')}<span>Make frames for this part</span>`;
+    c.style.left = Math.max(8, Math.min(innerWidth - 240, r.left)) + 'px'; c.style.top = Math.min(innerHeight - 48, r.bottom + 8) + 'px';
+    c.onmousedown = e => e.preventDefault();
+    c.onclick = () => { c.remove(); partWin(txt); };
+    document.body.appendChild(c);
+  }, 0);
+  box.onscroll = () => chip()?.remove();
+  if (!bindPartSelect.on) { bindPartSelect.on = 1; document.addEventListener('selectionchange', () => { if (!String(getSelection() || '').trim()) setTimeout(() => { if (!String(getSelection() || '').trim()) chip()?.remove(); }, 150); }); }
+}
+function partWin(text) {
+  if (!P) return; const pid = P.id;
+  win({ title: 'Make frames for a part', sub: 'For lines that should have a graphic but have none. Claude makes frames for just this part and adds them at their time; the other frames stay as they are.',
+    body: `<label class="nx-fl"><span>The part of the script or storyboard</span><textarea data-ptext rows="6" placeholder="Select lines in the script, or paste the part here">${E(text)}</textarea></label>
+      <label class="nx-fl"><span>Note for Claude <i style="font-style:normal;color:var(--mute)">(optional)</i></span><textarea data-pnote rows="2" placeholder="e.g. a 3-step flow, one frame per step"></textarea></label>`,
+    ok: 'Make frames', wide: true, focus: text ? '[data-pnote]' : '[data-ptext]',
+    onOk: m => {
+      const part = m.querySelector('[data-ptext]').value.trim(), note = m.querySelector('[data-pnote]').value.trim();
+      if (part.length < 8) { toast('Pick or paste a bit more of the script', { err: true }); return false; }
+      makePartFrames(pid, part, note);
+    } });
+}
+async function makePartFrames(pid, part, note) {
+  S.partBusy = pid; if (P?.id === pid && !editModeOpen) render();
+  toast('Making frames for that part… they show up in their place when ready');
+  try {
+    const r = await api(`/api/projects/${pid}/frames-for-part`, { method: 'POST', body: JSON.stringify({ text: part, note }) });
+    S.partBusy = null;
+    if (P && P.id === pid && r.project) { P = r.project; P.look = normLook(P.look); (r.ids || []).forEach(id => { frameVer[id] = (frameVer[id] || 0) + 1; }); selectedFrameId = r.ids?.[0] || selectedFrameId; S.phSel = null; }
+    if (P?.id === pid && !editModeOpen) render();
+    toast(`Added ${r.ids.length} frame${r.ids.length === 1 ? '' : 's'} (${r.ids.join(', ')})`);
+    loadList();
+  } catch (e) { S.partBusy = null; if (P?.id === pid && !editModeOpen) render(); toast(e.message || String(e), { err: true }); }
+}
 function selIndex(its) {
   if (S.phSel != null) { const k = its.findIndex(x => x.ph && x.k === S.phSel); if (k >= 0) return k; }
   const k = its.findIndex(x => x.f && x.f.id === selectedFrameId);
@@ -1128,7 +1171,7 @@ function framesView() {
        <button class="nx-nav l" data-step="-1" ${si > 0 ? '' : 'disabled'} aria-label="Previous frame" data-tip="Previous frame">${I('back')}</button><button class="nx-nav r" data-step="1" ${si < its.length - 1 ? '' : 'disabled'} aria-label="Next frame" data-tip="Next frame">${I('chev')}</button>`;
   m.innerHTML = `<div class="nx-top">${topLeftHTML()}<span class="nx-sp"></span><div class="nx-topr" style="display:flex;gap:8px;align-items:center">${laImportBtn()}${exportSplit()}${EMBED ? `<div class="nx-split"><button class="nx-btn primary" id="laSendBtn" data-layers ${studioFrames().length ? '' : 'disabled'} data-tip="${fsel.size ? 'The picked frames go to Animate as layered PSDs' : toAnimate() ? 'Every frame goes to Animate as a layered PSD (⌘ / ⇧ click frames to send only some)' : 'LA Studio turns every frame into a layered PSD'}" class="tip-l">${fsel.size ? (toAnimate() ? `Send ${fsel.size} to Animate` : `Make layers of ${fsel.size}`) : SEND()}</button><button class="nx-btn primary car" data-layersmenu ${studioFrames().length ? '' : 'disabled'} aria-label="${SEND()}: only some frames" data-tip="Only some frames" class="tip-l">${I('down')}</button></div>` : ''}<button class="nx-ib" data-vmore aria-label="More" data-tip="More" class="tip-l">${I('more')}</button></div></div>
   <div class="nx-row" style="--lw:${S.lw}px">
-    ${leftOn ? `<div class="nx-pan nx-left"><div class="nx-ph"><b>${head}</b><small>${nLines} lines · ${its.length} frames</small><button class="nx-ib" data-escript data-tip="Edit script">${I('pencil')}</button></div>${pdfRow}<div class="nx-lines" id="nxLines">${G.list.map(grp).join('')}</div><span class="nx-resz" data-resz></span></div>` : ''}
+    ${leftOn ? `<div class="nx-pan nx-left"><div class="nx-ph"><b>${head}</b><small>${nLines} lines · ${its.length} frames</small>${S.partBusy === P.id ? `<span class="nx-partbusy"><span class="nx-spin" aria-hidden="true"></span>Making frames…</span>` : `<button class="nx-ib" data-partgen data-tip="Make frames for a part of the script that has none (or select lines below)">${I('plus')}</button>`}<button class="nx-ib" data-escript data-tip="Edit script">${I('pencil')}</button></div>${pdfRow}<div class="nx-lines" id="nxLines">${G.list.map(grp).join('')}</div><span class="nx-resz" data-resz></span></div>` : ''}
     <div class="nx-pan nx-mid"><div class="nx-stage"><div class="nx-vsw"><div class="nx-view"><button class="${S.strip === 'strip' ? 'on' : ''}" data-strip="strip" data-tip="One frame">${I('strip')}</button><button class="${S.strip === 'grid' ? 'on' : ''}" data-strip="grid" data-tip="All frames" class="tip-l">${I('grid')}</button></div></div>${stage}</div>
     ${S.strip === 'grid' ? '' : `<div class="nx-film" id="nxFilm">${its.map((x, i) => `<button class="nx-fth${i === si ? ' on' : ''}${x.ph ? ' nx-shim' : ''}${x.f && fsel.has(String(x.f.id)) ? ' sel' : ''}" data-pick="${i}"${x.f ? ` data-fid="${E(x.f.id)}"` : ''}${x.f?.imported ? ` draggable="true" data-fmove="${E(x.f.id)}"` : ''} aria-label="Frame ${x.i + 1}${x.f?.imported ? ' (imported)' : ''}">${thumb(x, 280)}<i>${x.i + 1}</i>${x.f?.imported ? `<span class="nx-impb" data-tip="Imported: ${E(x.f.imported.name || '')}">${I('imported')}</span>` : ''}</button>`).join('')}</div>`}</div>
   </div>
@@ -1138,6 +1181,7 @@ function framesView() {
   updateDock();
   nxUndoBar();
   fitBig();
+  bindPartSelect();
   q1('.nx-grp.on')?.scrollIntoView({ block: 'nearest' });
   q1('.nx-fth.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   m.onclick = e => {
@@ -1150,6 +1194,8 @@ function framesView() {
     const go = t.closest('[data-gopen]'); if (go) { const x = its[+go.dataset.gopen]; return x?.f && openEditMode(x.f.id); }
     if (t.closest('[data-fselx]')) { S.fsel = new Set(); return render(); }
     if (t.closest('[data-fsend]')) return makeLayers(studioFrames().map(f => String(f.id)).filter(id => fsel.has(id)));
+    if (t.closest('[data-partgen]')) return partWin('');
+    if (t.closest('#nxLines') && String(getSelection() || '').trim().length >= 12) return;   // selecting lines (to make frames for them), not picking a frame
     const pk = t.closest('[data-pick]');
     if (pk && (e.metaKey || e.ctrlKey || e.shiftKey)) {      // ⌘-click adds / removes a frame, ⇧-click picks the run from the last one
       const i = +pk.dataset.pick, x = its[i]; if (!x?.f) return;
@@ -1665,7 +1711,8 @@ function inspectorHTML(r, el, f) {
     <span class="lab">Typography</span><div class="nx-irow"><select data-st="family" aria-label="Font">${fams.map(x => `<option${x === fam ? ' selected' : ''}>${E(x)}</option>`).join('')}</select><select data-st="weight" aria-label="Weight">${W.map(([v, n]) => `<option value="${v}"${v === wt ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
     <div class="nx-irow">${num('size', 'Size', parseFloat(cs.fontSize), 'px')}<div class="nx-seg sm" data-al>${['left', 'center', 'right'].map(a => `<button type="button" data-align="${a}" class="${al === a ? 'on' : ''}" aria-label="Align ${a}">${I('al' + a)}</button>`).join('')}</div></div>
     <div class="nx-irow">${col('color', 'Text colour', hex(tel instanceof SVGElement ? cs.fill : cs.color))}</div>`;
-  h += `<span class="lab">Position and size</span><div class="nx-irow">${num('x', 'X', rc.left)}${num('y', 'Y', rc.top)}${num('w', 'W', rc.width)}</div>`;
+  h += `<span class="lab">Position and size</span><div class="nx-irow">${num('x', 'X', rc.left)}${num('y', 'Y', rc.top)}${num('w', 'W', rc.width)}</div>
+    <div class="nx-irow nx-scr"><span>Centre on screen</span><div class="nx-seg sm"><button type="button" data-lcentre="x" data-tip="Centre on the screen, left to right" aria-label="Centre on screen horizontally">${I('schh')}</button><button type="button" data-lcentre="y" data-tip="Centre on the screen, top to bottom" aria-label="Centre on screen vertically">${I('schv')}</button></div></div>`;
   h += `<span class="lab">Opacity and order</span><div class="nx-irow">${num('o', 'Opacity', Math.round((parseFloat(cs.opacity) || 0) * 100), '%')}<div class="nx-seg sm"><button type="button" data-lorder="-1" data-tip="Send backward" aria-label="Send backward">${I('sendback')}</button><button type="button" data-lorder="1" data-tip="Bring forward" aria-label="Bring forward">${I('fwd')}</button></div></div>`;
   if (sort === 'box' || sort === 'text') h += `<span class="lab">Fill and stroke</span><div class="nx-irow">${col('fill', 'Fill', hex(bcs.backgroundColor))}${col('stroke', 'Stroke', bc)}${num('strokeW', 'W', bw, 'px')}</div>`;
   if (sort === 'picture' || sort === 'drawing') h += `<span class="lab">Replace with an image</span><div class="nx-rep sm"><div class="nx-upl${f ? ' has' : ''}" data-upl><span class="tile">${f ? `<img src="${f.url}" alt=""><span class="rm" data-rmimg data-tip="Remove this image">${I('trash')}</span>` : I('upload')}</span><span class="tx"><b>${f ? E(f.file.name) : 'Upload or drop an image'}</b></span><input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden data-repin><button class="nx-tbtn${f ? '' : ' off'}" data-repapply>Replace</button></div></div>`;
@@ -1734,6 +1781,19 @@ async function layerStyle(L, k, v, live) {
   saveLayer(L2, el, live ? '' : 'Layer changed');
   if (L2 !== L) setTimeout(renderCanvasLayerList, 60);      // the frame was just made editable: show the new row's values
   try { frameDoc()?.defaultView?.dispatchEvent(new Event('resize')); } catch (_) {}
+}
+/* centre a layer on the screen (the 1920×1080 frame), not inside its own box: words are centred by where they really are
+   (a wide text box with left-aligned words would otherwise not move them), anything else by its box. It moves the layer
+   the same way X / Y do, so undo, reset and the PSD treat it like any move. */
+async function layerCentre(L, axis) {
+  const { el } = await editableEl(L); if (!el) return;
+  const doc = el.ownerDocument, win = doc.defaultView, W = win.innerWidth || doc.documentElement.clientWidth, H = win.innerHeight || doc.documentElement.clientHeight;
+  const box = el.getBoundingClientRect(); let rc = box;
+  if (layerSort(el) === 'text') { try { const r = doc.createRange(); r.selectNodeContents(el); const t = r.getBoundingClientRect(); if (t.width && t.height) rc = t; } catch (_) {} }
+  const d = axis === 'x' ? W / 2 - (rc.left + rc.width / 2) : H / 2 - (rc.top + rc.height / 2);
+  if (Math.abs(d) < 0.5) return toast('Already centred');
+  await layerStyle(L, axis, Math.round((axis === 'x' ? box.left : box.top) + d));
+  setTimeout(renderCanvasLayerList, 60);
 }
 async function layerHide(L) {
   let { L: L2, el } = await editableEl(L); if (!el) return;
@@ -1942,6 +2002,7 @@ function bindLayerPanel() {
     if (e.target.closest('[data-lseldel]')) return deletePicked();
     if (e.target.closest('[data-lfind]')) return findGroups();
     const ord = e.target.closest('[data-lorder]'); if (ord) { const L0 = layerOf(ord); return L0 && layerOrder(L0, +ord.dataset.lorder); }
+    const cen = e.target.closest('[data-lcentre]'); if (cen) { const L0 = layerOf(cen); return L0 && layerCentre(L0, cen.dataset.lcentre); }
     const gh = e.target.closest('.nx-lg');
     if (gh) { const g = gh.dataset.gname;
       if (e.target.closest('[data-geye]')) return groupHide(g);
@@ -2188,26 +2249,185 @@ async function layerOrder(L, dir) {
   bumpFrame(selectedFrameId); selectedCanvasLayer = { idx: got.L.idx, mfPath: pb }; refreshEditCanvas();
   toast(dir > 0 ? 'Brought forward' : 'Sent backward', { undo: () => undoFrameEdit() });
 }
-/* Find groups: a box or picture with layers on it (a label on its pill, an icon in its card) becomes a group with them */
+/* Find groups: LA Studio's own rules (claude/la_group.py plan(), rules "g3" - the ones Layers and Animate a PSD use for loose
+   PSDs), worked out here on the frame's layers so a frame grouped in Graphics builds in Animate the way LA Studio would group it.
+   The same frame always gives the same groups; no AI decides. Groups a person made are never touched.
+     Title: the heading + the bar / plate behind it · Cell: a box and what sits in it; a box holding 2+ things is a Card
+     Plate: a box holding a table (2+ lines with 2+ things side by side) stays alone, its lines become Rows
+     Panel: a box with 4+ lines of words (not all numbers) and its lines stay loose (each line comes on its own words)
+     Bar chart: a bar + its value + its label is one Bar; a column of 3+ texts is the Axis
+     Rows: things side by side on one line (60% shared height, < 12% of the width apart or on the same plate);
+           5+ texts that are 80% numbers are an Axis; a chain of more than 8 is not grouped
+     Frame: plates / boxes holding 2+ rows or cards · Decorations: 2+ small marks with no words
+   Left loose: background, grid, kit decoration, plates over 18% of the frame (they build first), lines and arrows. */
+const LG = {
+  area: b => Math.max(0, b[2] - b[0]) * Math.max(0, b[3] - b[1]),
+  inter: (a, b) => LG.area([Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])]),
+  inside: (a, b, f = 0.8) => LG.area(a) > 0 && LG.inter(a, b) >= f * LG.area(a),
+  union: bs => [Math.min(...bs.map(b => b[0])), Math.min(...bs.map(b => b[1])), Math.max(...bs.map(b => b[2])), Math.max(...bs.map(b => b[3]))],
+  overlap: (a, b, i, j) => { const A = a.box, B = b.box, o = Math.min(A[j], B[j]) - Math.max(A[i], B[i]), s = Math.min(A[j] - A[i], B[j] - B[i]); return s > 0 && o >= 0.6 * s; },
+  near: (a, b, W) => Math.max(b.box[0] - a.box[2], a.box[0] - b.box[2]) < 0.12 * W,
+  cluster(cells, same) {
+    const gs = [];
+    [...cells].sort((a, b) => (a.box[1] - b.box[1]) || (a.box[0] - b.box[0])).forEach(c => {
+      const hit = gs.filter(g => g.some(x => same(c, x)));
+      if (!hit.length) return gs.push([c]);
+      hit[0].push(c); hit.slice(1).forEach(g => { hit[0].push(...g); gs.splice(gs.indexOf(g), 1); });
+    });
+    return gs;
+  },
+  short: (s, n = 28) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length <= n ? s : s.slice(0, n - 1) + '…'; },
+  NUM: /^[₹$€%\d.,\s-]+$/,
+};
+/* the frame's layers as LA Studio reads a PSD's: box, kind (text / shape / image), role */
+function groupUnits(d) {
+  const W = d.defaultView.innerWidth, H = d.defaultView.innerHeight, canvas = W * H;
+  const rows = (lastCanvasLayers || []).filter(L => L.mfPath && !/^locked:/.test(L.mfPath) && htmlPath(L.mfPath));
+  const U = [];
+  rows.forEach(L => {
+    const el = d.querySelector(`[data-mf-path="${CSS.escape(L.mfPath)}"]`); if (!el || U.some(u => u.el === el)) return;
+    if (el.dataset.psdHidden) return;                                        // hidden layers are not pieces
+    const r = el.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return;
+    const sort = layerSort(el), words = String(el.innerText ?? el.textContent ?? '').replace(/\s+/g, ' ').trim();
+    if (sort === 'box' && !paints(el)) return;      // a wrapper that draws nothing is not a layer in the PSD (what is in it is)
+    const own = sort === 'text' && paints(el);      // words on their own coloured box (a pill, a step): in the PSD a shape + its words
+    const kind = sort === 'text' && !own ? 'text' : sort === 'picture' ? 'image' : 'shape';
+    U.push({ el, L, own, box: [r.left, r.top, r.right, r.bottom], kind, sort, name: sort === 'text' ? words : (el.getAttribute('aria-label') || words || layerKind(L.label).name || sort),
+      fixed: !!(el.dataset.psdGroup || el.dataset.psdMerge) });
+  });
+  /* words inside words (a highlighted word in a heading is a layer of its own): they go wherever the words around them go
+     (in the PSD a layer follows the group of the layer it sits in), so they are not pieces of their own here */
+  for (let k = U.length - 1; k >= 0; k--) if (U.some(o => o !== U[k] && o.kind === 'text' && o.el.contains(U[k].el))) U.splice(k, 1);
+  const texts = U.filter(u => u.kind === 'text');
+  U.forEach(u => {
+    const cls = (u.el.getAttribute('class') || '') + ' ' + (u.el.id || '') + ' ' + (u.L.label || ''), a = LG.area(u.box);
+    if (isDecor(u.el)) u.role = 'decor';
+    else if (u.kind === 'image' && /(anchor|presenter|cutout|stand-?in|host)/i.test(cls + ' ' + u.name)) u.role = 'bg';   // the stand-in presenter: never with content
+    else if (u.kind !== 'text' && (a >= 0.9 * canvas || /(^|[\s_-])(bg|background|backdrop|texture|grain)([\s_-]|$)/i.test(cls))) u.role = 'bg';
+    else if (u.kind !== 'text' && /(^|[\s_-])grid([\s_-]|$)/i.test(cls)) u.role = 'grid';
+    else if (u.kind === 'text') u.role = u.el.matches('h1,h2') || /(^|[\s_-])(title|heading|headline)([\s_-]|$)/i.test(cls) ? 'title' : 'text';
+    else if (u.sort === 'drawing') { const w = u.box[2] - u.box[0], h = u.box[3] - u.box[1]; u.role = Math.min(w, h) <= 8 || (u.el.querySelector('polyline,line,path') && !u.el.querySelector('rect,circle,ellipse')) ? 'line' : 'box'; }
+    else if (u.kind === 'image') {   // a picture with words on it is a plate / pill (a card); a small one with none is an icon
+      const holds = texts.some(t => LG.inside(t.box, u.box)) && a < 0.2 * canvas;
+      u.role = holds ? 'card' : a < 0.02 * canvas ? 'icon' : 'image';
+    } else u.role = 'box';
+    if (!['text', 'title'].includes(u.role) && u.role !== 'bg' && a < 0.006 * canvas && !texts.some(t => LG.inside(t.box, u.box, 0.5))) {   // a small loose mark with no words (not on a box): a decoration
+      const onBox = U.some(b => b !== u && b.kind !== 'text' && LG.area(b.box) > 2 * a && LG.inside(u.box, b.box, 0.9));
+      if (!onBox && u.role !== 'decor') u.role = 'mark';
+    }
+  });
+  /* a bar chart: 3+ boxes standing on one floor (bottoms within 2% of the height), similar widths, different heights */
+  const bars = U.filter(u => u.kind !== 'text' && ['box', 'card'].includes(u.role));
+  let kind = '';
+  for (const b of bars) {
+    const same = bars.filter(x => Math.abs(x.box[3] - b.box[3]) <= 0.02 * H && Math.abs((x.box[2] - x.box[0]) - (b.box[2] - b.box[0])) <= 0.15 * (b.box[2] - b.box[0]));
+    if (same.length >= 3 && new Set(same.map(x => Math.round((x.box[3] - x.box[1]) / 8))).size >= 2) { kind = 'bar chart'; same.forEach(x => { x.role = 'bar'; }); break; }
+  }
+  return { U, W, H, kind };
+}
+function paints(el) {
+  const cs = el.ownerDocument.defaultView.getComputedStyle(el), clear = c => !c || c === 'transparent' || /rgba\([^)]*,\s*0\)$/.test(c);
+  return !clear(cs.backgroundColor) || (cs.backgroundImage && cs.backgroundImage !== 'none') || (cs.boxShadow && cs.boxShadow !== 'none')
+    || ['Top', 'Right', 'Bottom', 'Left'].some(k => parseFloat(cs['border' + k + 'Width']) > 0 && cs['border' + k + 'Style'] !== 'none' && !clear(cs['border' + k + 'Color']))
+    || el.matches('img,svg,canvas,video,hr');
+}
+function planGroups({ U, W, H, kind }) {
+  const canvas = W * H, LOOSE = ['bg', 'grid', 'decor', 'badge', 'follow'], BOX = ['card', 'bar', 'box', 'pill', 'column', 'badgeBox'];
+  const JUNK = /^Unsupported item/i, isTx = u => ['text', 'title', 'cardText', 'caption'].includes(u.role);
+  let live = U.filter(u => !LOOSE.includes(u.role) && u.role !== 'mark' && !JUNK.test(u.name) && LG.area(u.box) > 0 && !u.fixed);
+  const frames = new Set(live.filter(u => LG.area(u.box) > 0.18 * canvas && !isTx(u)));     // plates: stay alone, build first
+  const boxes = live.filter(u => !frames.has(u) && (BOX.includes(u.role) || (['shape', 'image'].includes(u.kind) && !['text', 'title', 'cardText', 'image', 'icon', 'chartLine', 'line', 'arrow'].includes(u.role))));
+  const groups = [], used = new Set();
+  const allu = U.filter(u => !['bg', 'grid'].includes(u.role) && !JUNK.test(u.name) && LG.area(u.box) > 0 && !u.fixed);
+  const words = allu.filter(u => u.kind === 'text' || isTx(u));
+  // Title: the heading (role title, or the top-most words above 22% of the height) and the box / bar / badge that holds it
+  const heads = words.filter(u => u.role === 'title').length ? words.filter(u => u.role === 'title') : [...words].sort((a, b) => a.box[1] - b.box[1]).slice(0, 1).filter(u => u.box[1] < 0.22 * H);
+  heads.forEach(t => {
+    const hold = allu.filter(b => b !== t && !words.includes(b) && !used.has(b) && LG.inside(t.box, b.box, 0.9) && LG.area(b.box) < 0.2 * canvas);
+    const marks = hold.length ? allu.filter(m => m !== t && !hold.includes(m) && !used.has(m) && !words.includes(m) && hold.some(h => LG.inside(m.box, h.box, 0.9) && LG.area(m.box) < 0.25 * LG.area(h.box))) : [];   // small marks on the heading's plate
+    const ks = [t, ...hold, ...marks]; if (ks.length >= 2) { groups.push(['Title', ks]); ks.forEach(k => used.add(k)); }
+  });
+  live = live.filter(u => !used.has(u));
+  // Cells: each piece that is not a box goes to the smallest box that holds it
+  const owner = new Map();
+  live.forEach(u => { if (used.has(u) || frames.has(u) || boxes.includes(u)) return;
+    const hold = boxes.filter(b => !used.has(b) && LG.inside(u.box, b.box)); if (hold.length) owner.set(u, hold.reduce((m, b) => LG.area(b.box) < LG.area(m.box) ? b : m)); });
+  let cells = [];
+  boxes.forEach(b => { if (used.has(b)) return; const kids = [...owner].filter(([, o]) => o === b).map(([k]) => k); cells.push({ keys: [b, ...kids], box: b.box, n: kids.length + (b.own ? 1 : 0) }); });   // (a box's own words count as one thing in it)
+  live.forEach(u => { if (used.has(u) || frames.has(u) || owner.has(u) || cells.some(c => c.keys[0] === u)) return; if (['chartLine', 'line', 'arrow'].includes(u.role)) return; cells.push({ keys: [u], box: u.box, n: 0 }); });
+  const plates = [];
+  cells.filter(c => c.n >= 2).forEach(c => {   // a box holding a table: the box alone, its lines become rows
+    const kids = c.keys.slice(1).map(k => ({ keys: [k], box: k.box }));
+    const lines = LG.cluster(kids, (a, b) => LG.overlap(a, b, 1, 3));
+    if (lines.filter(l => l.length >= 2).length >= 2) { cells.splice(cells.indexOf(c), 1); cells.push(...kids.map(x => ({ ...x, n: 0 }))); plates.push(c); }
+  });
+  const framesB = [...frames].map(u => u.box).concat(plates.map(c => c.box));
+  /* a box with 2+ lines of words said at different times (not just numbers: a value, a badge's number) is not one piece:
+     the box and its lines stay loose, each line comes in on its own words ("a box holding three bullets is three items") */
+  const said = u => isTx(u) && !LG.NUM.test(u.name.trim() || 'x');
+  cells.filter(c => c.n >= 2).forEach(c => {
+    const tx = c.keys.slice(1).filter(said).length + (c.keys[0].own && !LG.NUM.test(c.keys[0].name.trim() || 'x') ? 1 : 0);
+    if (tx >= 2) { cells.splice(cells.indexOf(c), 1); c.keys.forEach(k => used.add(k)); plates.push(c); }
+  });
+  const label = ks => { const w = ks.filter(k => isTx(k) || k.own); return LG.short(w.length ? w[0].name : ks[0].name) || 'piece'; };
+  cells.filter(c => c.n >= 2).forEach(c => {   // a card: its own group
+    const nums = c.keys.slice(1).every(k => LG.NUM.test(k.name.trim() || 'x'));
+    groups.push([nums && kind.includes('chart') ? 'Chart frame' : 'Card · ' + label(c.keys), c.keys]); c.keys.forEach(k => used.add(k));
+  });
+  const simple = cells.filter(c => c.n < 2);
+  if (kind.includes('bar chart')) {
+    const cl = LG.cluster(simple, (a, b) => LG.overlap(a, b, 0, 2));
+    cl.forEach(g => { const ks = g.flatMap(c => c.keys); if (ks.length < 2) return;
+      const axis = g.length >= 3 && ks.every(k => ['text', 'cardText'].includes(k.role));   // (a column of 3+ texts by a bar chart)
+      groups.push([axis ? 'Axis' : 'Bar · ' + label(ks), ks]); ks.forEach(k => used.add(k)); });
+  } else {
+    const plate = c => framesB.find(f => LG.inside(c.box, f)) || null;
+    /* look-alikes side by side (cards, bars, coins, tiles: same width within 10% and same height or a shared top / bottom)
+       are separate pieces, never one block */
+    const boxy = c => c.keys[0].kind !== 'text' && LG.area(c.box) >= 0.003 * canvas;
+    const alike = (a, b) => { const A = a.box, B = b.box, wa = A[2] - A[0], wb = B[2] - B[0], ha = A[3] - A[1], hb = B[3] - B[1];
+      return Math.abs(wa - wb) <= 0.1 * Math.max(wa, wb) && (Math.abs(ha - hb) <= 0.1 * Math.max(ha, hb) || Math.abs(A[1] - B[1]) <= 4 || Math.abs(A[3] - B[3]) <= 4); };
+    LG.cluster(simple, (a, b) => LG.overlap(a, b, 1, 3) && (LG.near(a, b, W) || (plate(a) && plate(a) === plate(b))) && !(boxy(a) && boxy(b) && alike(a, b))).forEach(g => {
+      const ks = [...g].sort((a, b) => a.box[0] - b.box[0]).flatMap(c => c.keys), tx = ks.filter(isTx);
+      const short = tx.filter(k => k.name.trim().length <= 8);   // an axis: 6+ short labels (70%+ of its words) with at most 2 other layers
+      if (short.length >= 6 && short.length >= 0.7 * tx.length && ks.length - tx.length <= 2) { groups.push(['Axis', ks]); ks.forEach(k => used.add(k)); return; }
+      if (g.length > 8) return;                     // a long chain (bars, coins, dots): each keeps its own place in the cascade
+      if (g.length >= 2 || ks.length >= 2) { groups.push(['Row · ' + label(ks), ks]); ks.forEach(k => used.add(k)); }
+    });
+  }
+  if (groups.length && !groups.some(g => g[0] === 'Title')) {   // no heading found: the top-most row of one box + one text high up is it
+    const top = groups.reduce((m, g) => Math.min(...g[1].map(k => k.box[1])) < Math.min(...m[1].map(k => k.box[1])) ? g : m);
+    const tx = top[1].filter(k => ['text', 'cardText', 'title'].includes(k.role));
+    if (top[0].startsWith('Row') && tx.length === 1 && top[1].length === 2 && Math.min(...top[1].map(k => k.box[1])) < 0.2 * H) top[0] = 'Title';
+  }
+  // the frame: plates / boxes / lines holding 2+ rows or cards - one group, built before them
+  const inner = groups.filter(g => /^(Row|Card|Bar|Axis)/.test(g[0])).map(g => LG.union(g[1].map(k => k.box)));
+  const fr = allu.filter(u => !used.has(u) && !words.includes(u) && u.role !== 'decor' && inner.length && inner.filter(b => LG.inside(b, u.box, 0.9)).length >= 2);
+  if (fr.length >= 2) { groups.push([kind.includes('chart') ? 'Chart frame' : 'Table frame', fr]); fr.forEach(k => used.add(k)); }
+  // decorations: the little marks with no words (the kit's own decoration is already one group)
+  const deco = U.filter(u => !used.has(u) && !u.fixed && (u.role === 'mark' || u.role === 'badge') && !words.some(w => w !== u && LG.inside(w.box, u.box, 0.9)));
+  if (deco.length >= 2) { groups.push(['Decorations', deco]); deco.forEach(k => used.add(k)); }
+  return groups.filter(g => g[1].length >= 2);
+}
+
 async function findGroups() {
   const cur = () => (lastCanvasLayers || []).filter(L => L.mfPath && !/^locked:/.test(L.mfPath));
   if (!cur().some(L => htmlPath(L.mfPath)) && cur().length) { const k = cur()[0]; await editableEl({ idx: k.idx, mfPath: k.mfPath, key: k.idx + '|' + k.mfPath }); }   // a frame the kit drew is made editable first (one that has its own markup keeps the kit's decoration as it is)
   const d = frameDoc(); if (!d) return;
-  const W = d.defaultView.innerWidth * d.defaultView.innerHeight;
-  const L = cur().filter(x => htmlPath(x.mfPath)).map(x => { const el = d.querySelector(`[data-mf-path="${CSS.escape(x.mfPath)}"]`); return el && !el.dataset.psdGroup && !el.dataset.psdMerge ? { el, r: el.getBoundingClientRect() } : null; }).filter(x => x && x.r.width > 1 && x.r.height > 1);
-  const area = r => r.width * r.height, inside = (a, b) => { const w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top); return w > 0 && h > 0 && w * h >= 0.9 * area(a); };
-  const boxes = L.filter(x => ['box', 'picture'].includes(layerSort(x.el)) && area(x.r) > 0.004 * W && area(x.r) < 0.6 * W).sort((a, b) => area(a.r) - area(b.r));
-  const used = new Set(), sets = [];
-  boxes.forEach(b => { if (used.has(b.el)) return; const mem = L.filter(x => x !== b && !used.has(x.el) && !x.el.contains(b.el) && !b.el.contains(x.el) && area(x.r) < area(b.r) && inside(x.r, b.r));
-    if (mem.length) { [b, ...mem].forEach(x => used.add(x.el)); sets.push([b, ...mem].map(x => x.el)); } });
-  if (!sets.length) { toast('No groups found: pick layers (⌘-click) and Group them'); return; }
-  const have = new Set([...d.querySelectorAll('[data-psd-group]')].map(e => e.dataset.psdGroup)); let n = 1;
-  sets.forEach(els => { while (have.has('Group ' + n)) n++; const nm = 'Group ' + n; have.add(nm); els.forEach(e => { e.dataset.psdGroup = nm; }); });
-  await saveEls(sets.flat(), `Found ${sets.length} group${sets.length === 1 ? '' : 's'} (${sets.flat().length} layers)`);
+  const plan = planGroups(groupUnits(d));
+  if (!plan.length) { toast('No groups found: pick layers (⌘-click) and Group them'); return; }
+  const have = new Set([...d.querySelectorAll('[data-psd-group]')].map(e => e.dataset.psdGroup)), seen = {};
+  const els = [];
+  plan.forEach(([n, us]) => {
+    let nm = String(n).replace(/\//g, '∕'); seen[nm] = (seen[nm] || 0) + 1; if (seen[nm] > 1) nm += ' ' + seen[nm];
+    let k = 2; const base = nm; while (have.has(nm)) nm = `${base} ${k++}`; have.add(nm);
+    us.forEach(u => { u.el.dataset.psdGroup = nm; els.push(u.el); });
+  });
+  await saveEls(els, `Found ${plan.length} group${plan.length === 1 ? '' : 's'} (${els.length} layers): ${plan.slice(0, 3).map(g => g[0].split(' · ')[0]).join(', ')}${plan.length > 3 ? '…' : ''}`);
 }
 function layerToolsHTML() {
   const c = clipGet();
-  return `<div class="nx-ltools"><button class="nx-btn ghost" data-addtext data-tip="Add a new text layer to this frame">${I('addtext')}Add text</button><button class="nx-btn ghost" data-lfind data-tip="Group each box or picture with the layers on it (a label on its pill)">${I('find')}Find groups</button></div>`;
+  return `<div class="nx-ltools"><button class="nx-btn ghost" data-addtext data-tip="Add a new text layer to this frame">${I('addtext')}Add text</button><button class="nx-btn ghost" data-lfind data-tip="Group the layers the way LA Studio does: the heading with its bar, each card, each row, each bar with its labels">${I('find')}Find groups</button></div>`;
 }
 function copyLayer(L) {
   const fr = P?.spec?.frames?.find(f => f.id === selectedFrameId); if (!fr || !L) return;
