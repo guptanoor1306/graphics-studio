@@ -71,12 +71,13 @@
   function applyItemGeometry(el, it) {
     if (!el || !it) return;
     if (itemPlaced(it) && (it.x != null || it.y != null)) {
+      if (it.stage && stage && el.parentElement !== stage) { stage.appendChild(el); el.dataset.zoStage = "1"; }   // placed on the stage itself (moved out of a fitted box)
       el.style.position = "absolute";
       if (it.x != null) el.style.left = Math.round(it.x) + "px";
       if (it.y != null) el.style.top = Math.round(it.y) + "px";
       el.style.zIndex = "5";
     }
-    if (it.w != null && el.dataset.resize === "w") el.style.width = Math.round(it.w) + "px";
+    if (it.w != null && (el.dataset.resize === "w" || it.stage)) { el.style.width = Math.round(it.w) + "px"; el.style.boxSizing = "border-box"; }
     applyItemScale(el, it);
   }
 

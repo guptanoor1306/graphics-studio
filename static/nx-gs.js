@@ -2014,6 +2014,7 @@ function bindLayerPanel() {
     if (e.target.closest('[data-lselhide]')) return hidePicked();
     if (e.target.closest('[data-lseldel]')) return deletePicked();
     if (e.target.closest('[data-lfind]')) return findGroups();
+    if (e.target.closest('[data-lsplit]')) return splitLayers();
     const ord = e.target.closest('[data-lorder]'); if (ord) { const L0 = layerOf(ord); return L0 && layerOrder(L0, +ord.dataset.lorder); }
     const cen = e.target.closest('[data-lcentre]'); if (cen) { const L0 = layerOf(cen); return L0 && layerCentre(L0, cen.dataset.lcentre); }
     const gh = e.target.closest('.nx-lg');
@@ -2438,9 +2439,15 @@ async function findGroups() {
   });
   await saveEls(els, `Found ${plan.length} group${plan.length === 1 ? '' : 's'} (${els.length} layers): ${plan.slice(0, 3).map(g => g[0].split(' · ')[0]).join(', ')}${plan.length > 3 ? '…' : ''}`);
 }
+/* a frame the kit draws (its blocks are whole layers; its decorations stay put) - not yet a fixed design */
+function kitDrawn() { const L = (lastCanvasLayers || []).filter(x => x.mfPath && !/^locked:background/.test(x.mfPath)); return L.length > 0 && !L.some(x => htmlPath(x.mfPath)); }
+async function splitLayers() {
+  const fid = selectedFrameId; if (!fid || !kitDrawn()) return;
+  await frameStateCall(fid, 'detach', 'Split into layers: every part can be moved and grouped now (undo to go back)');
+}
 function layerToolsHTML() {
   const c = clipGet();
-  return `<div class="nx-ltools"><button class="nx-btn ghost" data-addtext data-tip="Add a new text layer to this frame">${I('addtext')}Add text</button><button class="nx-btn ghost" data-lfind data-tip="Group the layers the way LA Studio does: the heading with its bar, each card, each row, each bar with its labels">${I('find')}Find groups</button></div>`;
+  return `<div class="nx-ltools"><button class="nx-btn ghost" data-addtext data-tip="Add a new text layer to this frame">${I('addtext')}Add text</button><button class="nx-btn ghost" data-lfind data-tip="Group the layers the way LA Studio does: the heading with its bar, each card, each row, each bar with its labels">${I('find')}Find groups</button>${kitDrawn() ? `<button class="nx-btn ghost" data-lsplit data-tip="Every part of the kit's blocks (a card's picture and words, a table's rows, the background decorations) becomes a layer of its own that can be moved and grouped. The frame becomes a fixed design.">${I('ungroup')}Split into layers</button>` : ''}</div>`;
 }
 function copyLayer(L) {
   const fr = P?.spec?.frames?.find(f => f.id === selectedFrameId); if (!fr || !L) return;

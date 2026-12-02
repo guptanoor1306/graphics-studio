@@ -291,6 +291,11 @@
     if (mp) payload.mfPath = mp;
     if (el.dataset.cardIdx != null) payload.cardIdx = parseInt(el.dataset.cardIdx, 10);
     if (el.dataset.layerType === "html" || (mp && mp.indexOf(">") > 0)) payload.outer = el.outerHTML;   // a layer of a hand-written frame saves as its markup
+    if (el.dataset.zoStage) {   // a ZO block moved onto the stage: its place is on the stage, with its size and scale
+      payload.stage = true;
+      payload.w = Math.round(parseFloat(el.style.width) || el.offsetWidth);
+      const m = /scale\(([\d.]+)\)/.exec(el.style.transform || ""); payload.scale = m ? +m[1] : 1;
+    }
     window.parent.postMessage(payload, "*");
     schedulePlaceChips();
   }
@@ -419,7 +424,7 @@
       "bars", "formula", "hub2", "hub_fan", "notepad", "objstat", "calendar", "week", "exchange",
       "kite_watchlist", "kite_depth", "kite_chart", "auction", "row", "pillv",
     ];
-    if (["asset", "person", "card", "pill", "hero", "label", "prop", "table", "definition", "point", "html", "block"].includes(t)) {
+    if (["asset", "person", "card", "pill", "hero", "label", "prop", "table", "definition", "point", "html", "block", "htab", "title", "heading", "callout", "popup", "glass_table", "calc_table", "points", "nlist", "bars", "result_pill", "defcard", "num"].includes(t)) {
       return true;
     }
     if (zoDrag.includes(t)) return true;
@@ -433,7 +438,9 @@
       ];
       return flowDrag.includes(t);
     }
-    return false;
+    /* any other layer of the kit's content can move too (a heading tab placed by the page's layout, not by left / top);
+       only the page, grid and decoration stay put */
+    return !!t && !["bg", "background", "page", "grid", "decor", "deco", "decoration", "layer"].includes(t);
   }
 
   function readPos(el) {
@@ -467,17 +474,31 @@
     const mp = el.dataset.mfPath || el.dataset.mfDrag;
     if (mp) payload.mfPath = mp;
     if (el.dataset.layerType === "html" || (mp && mp.indexOf(">") > 0)) payload.outer = el.outerHTML;   // a layer of a hand-written frame saves as its markup
+    if (el.dataset.zoStage) {   // a ZO block moved onto the stage: its place is on the stage, with its size and scale
+      payload.stage = true;
+      payload.w = Math.round(parseFloat(el.style.width) || el.offsetWidth);
+      const m = /scale\(([\d.]+)\)/.exec(el.style.transform || ""); payload.scale = m ? +m[1] : 1;
+    }
     window.parent.postMessage(payload, "*");
     schedulePlaceChips();
   }
 
   // left/top of an absolute element are measured from its container (offsetParent), not always the stage:
   // blocks inside cards (ZO hand-written frames) used to jump by the card's offset when dragged.
+  /* the box a moved (absolute) layer is placed in: the nearest positioned ancestor, or one with a transform (a kit's
+     fitted box), whichever comes first - offsetParent alone misses the transformed one */
+  function containerOf(el) {
+    for (let p = el.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) {
+      const cs = getComputedStyle(p);
+      if (cs.position !== "static" || (cs.transform && cs.transform !== "none") || (cs.filter && cs.filter !== "none")) return p;
+    }
+    return null;
+  }
   function parentOrigin(el) {
-    const op = el.offsetParent;
-    if (!op || op === document.body || op === document.documentElement) return stageOrigin();
-    const r = op.getBoundingClientRect();
-    return { x: r.left + op.clientLeft, y: r.top + op.clientTop };
+    const op = containerOf(el);
+    if (!op) return stageOrigin();
+    const r = op.getBoundingClientRect(), k = op.offsetWidth > 0 ? r.width / op.offsetWidth : 1;
+    return { x: r.left + op.clientLeft * k, y: r.top + op.clientTop * k };
   }
 
   let lastTap = null;   // where the last click picked a layer (clicking there again goes one layer down)
@@ -486,25 +507,48 @@
     return !!(el && el instanceof SVGElement && el.ownerSVGElement && el.tagName.toLowerCase() !== "svg");
   }
 
+  /* how much the layer's container is scaled on screen (a kit that fits a block into its box with transform: scale):
+     1 client pixel = 1 / k CSS pixels inside it */
+  function parentScale(el) {
+    const p = containerOf(el) || el.parentElement;
+    if (!p || p === document.body || p === document.documentElement) return 1;
+    const w = p.offsetWidth, r = p.getBoundingClientRect().width;
+    return w > 0 && r > 0 ? r / w : 1;
+  }
   function ensureAbsolute(el) {
-    const pos = getComputedStyle(el).position;
+    const cs = getComputedStyle(el), pos = cs.position;
     const r = el.getBoundingClientRect();
-    if (pos !== "absolute" && pos !== "fixed") {
-      if (el.dataset.layerType === "html") {   // keep its size once it leaves the flow
-        el.style.width = Math.round(r.width) + "px";
-        el.style.boxSizing = "border-box";
-      }
+    /* its own scale is kept (only a translate - a centring trick - goes); its size is kept too: a layer that leaves the
+       page's flow, or was stretched between left and right, would otherwise shrink to its words and wrap them, and a
+       block inside a scaled box would jump in size and place (dragging looked like resizing) */
+    let s = 1;
+    if (cs.transform && cs.transform !== "none") { try { const m = new DOMMatrix(cs.transform); if (Math.abs(m.b) < 1e-3 && Math.abs(m.c) < 1e-3) s = m.a || 1; } catch (_) {} }
+    let k = parentScale(el);
+    if (Math.abs(k - 1) > 0.01 && el.dataset.zoItem != null && document.getElementById("stage")) {
+      /* a ZO block inside a box the kit scaled to fit: it moves onto the stage itself, keeping its size on screen as its
+         own scale, so it no longer depends on the box (which re-fits once the block leaves it) */
+      document.getElementById("stage").appendChild(el);
+      el.dataset.zoStage = "1";
+      s = s * k; k = 1;
+      el.style.transformOrigin = "center center";
+    }
+    if (pos !== "absolute" && getComputedStyle(el).position !== "absolute" && pos !== "fixed") {
       el.style.position = "absolute";
       el.style.margin = "0";
     }
-    if (el.style.transform && el.style.transform !== "none") {
-      el.style.transform = "none";
+    if (!el.style.width && !(el instanceof SVGElement) && r.width > 0) {
+      el.style.width = Math.ceil(r.width / (k * s) + 0.5) + "px";   // (rounded up: words that just fit must not wrap)
+      el.style.boxSizing = "border-box";
     }
     el.style.right = "auto";    // decor placed from the right/bottom would stretch once left/top are set
     el.style.bottom = "auto";
+    const w0 = r.width / (k * s), h0 = r.height / (k * s);
+    let oxp = w0 / 2, oyp = h0 / 2;
+    try { const to = cs.transformOrigin.split(" ").map(parseFloat); if (!isNaN(to[0])) { oxp = to[0]; oyp = isNaN(to[1]) ? oyp : to[1]; } } catch (_) {}
+    el.style.transform = Math.abs(s - 1) > 1e-3 ? `scale(${+s.toFixed(4)})` : "none";
     const o = parentOrigin(el);
-    el.style.left = Math.round(r.left - o.x) + "px";
-    el.style.top = Math.round(r.top - o.y) + "px";
+    el.style.left = Math.round((r.left - o.x) / k - oxp * (1 - s)) + "px";
+    el.style.top = Math.round((r.top - o.y) / k - oyp * (1 - s)) + "px";
   }
 
   function stageRestriction() {
@@ -729,8 +773,10 @@
         const origin = parentOrigin(drag.el);
         drag.originX = origin.x;
         drag.originY = origin.y;
-        drag.offX = e.clientX - origin.x - pos.x;
-        drag.offY = e.clientY - origin.y - pos.y;
+        drag.k = parentScale(drag.el);          // moves are worked out from where the pointer started, in the container's own pixels
+        drag.cx0 = e.clientX; drag.cy0 = e.clientY;
+        const r1 = drag.el.getBoundingClientRect();
+        drag.vx = r1.left - pos.x * drag.k; drag.vy = r1.top - pos.y * drag.k;   // client left = vx + x·k
         drag.el.classList.add("studio-dragging");
         try { window.parent.postMessage({ studio: "drag-state", on: true }, "*"); } catch (_) {}
         drag.x0 = pos.x; drag.y0 = pos.y;
@@ -751,18 +797,16 @@
       }
       const w = elDim().w;
       const h = elDim().h;
-      const ew = drag.el.offsetWidth || 80;
-      const eh = drag.el.offsetHeight || 80;
-      const ox = drag.originX != null ? drag.originX : stageOrigin().x;
-      const oy = drag.originY != null ? drag.originY : stageOrigin().y;
-      // keep the layer on the frame (bounds in stage space, position in its container's space)
+      const k = drag.k || 1;
+      const rb = drag.el.getBoundingClientRect(), vw = rb.width || 80, vh = rb.height || 80;   // its size on screen
+      // keep the layer on the frame (bounds in stage space, position in its container's own pixels)
       const so = stageOrigin();
-      const dx0 = ox - so.x, dy0 = oy - so.y;
-      let x = clamp(Math.round(e.clientX - ox - drag.offX), -dx0, w - ew - dx0);
-      let y = clamp(Math.round(e.clientY - oy - drag.offY), -dy0, h - eh - dy0);
+      let x = drag.x0 + (e.clientX - drag.cx0) / k, y = drag.y0 + (e.clientY - drag.cy0) / k;
+      x = Math.round(clamp(x, (so.x - drag.vx) / k, (so.x + w - vw - drag.vx) / k));
+      y = Math.round(clamp(y, (so.y - drag.vy) / k, (so.y + h - vh - drag.vy) / k));
       if (drag.guides) {   // smart guides: snap to the frame's middle / edges and to other layers' edges and middles (⌘ / Ctrl held: no snapping)
-        const g = smartGuides(drag.guides, ox - so.x + x + so.x, oy - so.y + y + so.y, ew, eh, !(e.metaKey || e.ctrlKey));
-        x += g.dx; y += g.dy;
+        const g = smartGuides(drag.guides, drag.vx + x * k, drag.vy + y * k, vw, vh, !(e.metaKey || e.ctrlKey));
+        x += Math.round(g.dx / k); y += Math.round(g.dy / k);
       }
       drag.el.style.position = "absolute";
       drag.el.style.left = x + "px";
