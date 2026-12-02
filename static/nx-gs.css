@@ -983,3 +983,24 @@ body.nx .nx-fl textarea{border:1px solid var(--line);border-radius:10px;padding:
 .nx-cfgkits{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:22px}
 .nx-cfgcols{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
 .nx-cfgk>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Cost window v2: one column, tabs */
+.nx-win.nx-costwin{width:min(900px,96vw)}
+.nx-costwin .nx-wb{max-height:calc(100vh - 180px);overflow:auto}
+.nx-ccols{display:block}
+.nx-ctabs{display:flex;gap:22px;border-bottom:1px solid var(--line,#E5E5EA);margin:6px 0 16px}
+.nx-ctabs button{background:none;border:0;padding:9px 0 10px;font:500 14px/1 inherit;color:var(--mute,#6E6E73);border-bottom:2px solid transparent;margin-bottom:-1px;cursor:pointer}
+.nx-ctabs button.on{color:var(--ink,#1D1D1F);border-bottom-color:var(--accent,#0071E3)}
+.nx-cpane{min-height:340px}
+.nx-cdays.big{height:200px;gap:10px;padding-top:6px}
+.nx-cdays.big .nx-cday{min-width:24px}
+.nx-cdays.big .nx-cday i{max-width:36px}
+.nx-cdays.big .nx-cday small{font-size:10.5px;color:var(--mute,#6E6E73);min-height:13px;white-space:nowrap}
+.nx-cdays.big .nx-cday span{font-size:11px}
+.nx-cleg{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px;font-size:12px;color:var(--mute,#6E6E73)}
+.nx-cleg span{display:inline-flex;align-items:center;gap:6px}.nx-cleg i{width:9px;height:9px;border-radius:3px;display:inline-block}
+.nx-ckits>div{padding:11px 12px 13px;font-size:14px}
+.nx-costwin .nx-cfgcols{grid-template-columns:minmax(0,1fr);gap:14px}
+
+.nx-cpane[data-pane="cfg"] .nx-cfg{border:0;background:none;padding:0;margin:0}
+.nx-ctabs button[data-ctab="cfg"]{margin-left:auto}

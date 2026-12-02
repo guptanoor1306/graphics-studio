@@ -72,6 +72,7 @@ def _setup(app, monkeypatch, fail=False):
 def test_generate_reviews_and_saves(client, monkeypatch):
     app, c = client
     _setup(app, monkeypatch)
+    monkeypatch.setenv("STUDIO_FIX_LIGHT", "on")   # Claude fixes flagged frames (the default is the check only)
     pid = c.post("/api/projects", json={"name": "route test", "theme": "varsity-english"}).json()["id"]
     try:
         r = c.post(f"/api/projects/{pid}/storyboard", json={"script": "s", "look": {"anchor": "right"}})

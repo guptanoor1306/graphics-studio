@@ -27,6 +27,7 @@ def test_merge_fixes_replaces_adds_and_sorts():
 
 def test_critique_loop_fixes_off_frame_asset(monkeypatch):
     import app
+    monkeypatch.setenv("STUDIO_FIX_LIGHT", "on")   # Claude fixes flagged frames (the default is the check only)
 
     spec = json.loads((app.THEMES / "varsity-english/scenes/example_spec.json").read_text())
     good = copy.deepcopy(next(f for f in spec["frames"] if f["id"] == "1.12"))
@@ -85,3 +86,18 @@ def test_fix_light_skips_clean_frames(monkeypatch):
     spec = {"frames": [{"id": "01"}]}
     out, rep = critique.run(theme_dir=None, spec=spec, storyboard="", render_html=lambda f, s: "<p>", renderable=lambda f: True, check_js="")
     assert out is spec and not called and rep["rounds"] == 0
+
+
+def test_critique_check_only_never_calls_claude(monkeypatch):
+    """Layout fixes "Off": the check runs and lists what it finds, Claude is not called."""
+    import app
+    monkeypatch.setenv("STUDIO_FIX_LIGHT", "check")
+    spec = json.loads((app.THEMES / "varsity-english/scenes/example_spec.json").read_text())
+    for it in next(f for f in spec["frames"] if f["id"] == "1.12")["items"]:
+        if it["t"] == "asset":
+            it["x"] = 1700
+    monkeypatch.setattr(claude_client, "fix_frames", lambda *a, **k: (_ for _ in ()).throw(AssertionError("Claude called")))
+    p = {"theme": "varsity-english", "look": spec.get("look") or {}, "storyboard": ""}
+    out, report = app._critique_spec(p, spec, "", "", None)
+    assert report["rounds"] == 0 and not report["changed"]
+    assert any(r.startswith("1.12:") for r in report["remaining"])

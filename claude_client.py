@@ -1176,6 +1176,19 @@ def _call_storyboard(
     return _tool_input(r, tool)
 
 
+def setting_value(key: str, env: str = "", default: str = "") -> str:
+    """A setting's raw value: saved in Settings → Configs, else the environment, else the default."""
+    v = None
+    if SETTING:
+        try:
+            v = SETTING(key)
+        except Exception:
+            v = None
+    if v in (None, ""):
+        v = os.environ.get(env, default) if env else default
+    return str(v).strip().lower()
+
+
 def setting_on(key: str, env: str = "", default: str = "off") -> bool:
     """A switch from the Cost window (saved setting), else the environment, else the default."""
     v = None
