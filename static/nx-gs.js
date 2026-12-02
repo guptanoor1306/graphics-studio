@@ -1585,6 +1585,11 @@ const nxRCL = function () {
   const sel = S.lsel, selBar = sel.size >= 2 ? `<div class="nx-lselbar"><b>${sel.size} picked</b><span class="nx-sp"></span><button class="nx-tbtn" data-lgroup data-tip="Group them (⌘G): one group in the PSD, animated as one">${I('folder')}Group</button><button class="nx-tbtn" data-lmerge data-tip="Merge them (⌘E): one layer in the PSD">${I('merge')}Merge</button><button class="nx-ib" data-lselhide aria-label="Hide or show them" data-tip="Hide / show them">${I('eye')}</button><button class="nx-ib nx-trash" data-lseldel aria-label="Delete them" data-tip="Delete them">${I('trash')}</button><button class="nx-ib" data-lselx aria-label="Clear" data-tip="Clear the picked layers">${I('x')}</button></div>`
     : `<div class="nx-lhint">⌘-click or ⇧-click layers to pick several: drag them together, group or merge them</div>`;
   const deco = rows.filter(r => gOf(r) === 'd:Decorations'), main = rows.filter(r => gOf(r) !== 'd:Decorations');
+  {   /* a layer picked on the canvas that sits in a closed group: the group opens so its row can be shown and highlighted */
+    const k = selectedCanvasLayer ? selectedCanvasLayer.idx + '|' + (selectedCanvasLayer.mfPath || '') : '';
+    if (k && k !== S.scrolledTo) { const r = rows.find(x => x.idx + '|' + (x.mfPath || '') === k) || rows.find(x => selectedCanvasLayer.mfPath && x.mfPath === selectedCanvasLayer.mfPath);
+      const g = r && gOf(r); if (g) (S.gopen || (S.gopen = new Set())).add(g); }
+  }
   const ordered = rows;   // the kit's decorations: one closed group, where its top-most shape is (it is one group in the PSD too)
   /* groups appear in their own order (dragged above / below each other: data-psd-gz on their layers), in the places groups take in the list */
   const firsts = [], gzOf = g => Math.min(...rows.filter(x => gOf(x) === g).map(x => +(inspEl(x)?.dataset.psdGz || Infinity)));
@@ -1608,8 +1613,9 @@ const nxRCL = function () {
   $$('.nx-ls', list).forEach(n => n.classList.toggle('sel', sel.has(n.dataset.key)));
   queuePsdNames(selectedFrameId, psdNames, decoFlat ? [] : deco.map(nameKey));
   const selKey = selectedCanvasLayer ? selectedCanvasLayer.idx + '|' + (selectedCanvasLayer.mfPath || '') : '';   // a layer picked on the canvas: its row comes into view
-  if (selKey && selKey !== S.scrolledTo) { S.scrolledTo = selKey; const row = list.querySelector(`.nx-ls[data-key="${CSS.escape(selKey)}"]`);
-    if (row) { const g = row.closest('.nx-lgin'); requestAnimationFrame(() => row.scrollIntoView({ block: 'nearest', behavior: 'smooth' })); } }
+  if (selKey && selKey !== S.scrolledTo) { S.scrolledTo = selKey;
+    const row = list.querySelector(`.nx-ls[data-key="${CSS.escape(selKey)}"]`) || (selectedCanvasLayer.mfPath ? list.querySelector(`.nx-ls[data-key$="|${CSS.escape(selectedCanvasLayer.mfPath)}"]`) : null);
+    if (row) { row.classList.add('sel'); requestAnimationFrame(() => { row.scrollIntoView({ block: 'center', behavior: 'smooth' }); row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash'); }); } }   // its row comes into view, highlighted
   if (!selKey) S.scrolledTo = '';
   try { frameDoc()?.defaultView.postMessage({ studio: 'pick-many', paths: [...sel].map(k => k.slice(k.indexOf('|') + 1)) }, '*'); } catch (_) {}   // picked layers drag together
 };
@@ -2008,6 +2014,7 @@ function bindLayerPanel() {
     if (e.target.closest('[data-lselhide]')) return hidePicked();
     if (e.target.closest('[data-lseldel]')) return deletePicked();
     if (e.target.closest('[data-lfind]')) return findGroups();
+    if (e.target.closest('[data-lsplit]')) return splitLayers();
     const ord = e.target.closest('[data-lorder]'); if (ord) { const L0 = layerOf(ord); return L0 && layerOrder(L0, +ord.dataset.lorder); }
     const cen = e.target.closest('[data-lcentre]'); if (cen) { const L0 = layerOf(cen); return L0 && layerCentre(L0, cen.dataset.lcentre); }
     const gh = e.target.closest('.nx-lg');
@@ -2432,9 +2439,15 @@ async function findGroups() {
   });
   await saveEls(els, `Found ${plan.length} group${plan.length === 1 ? '' : 's'} (${els.length} layers): ${plan.slice(0, 3).map(g => g[0].split(' · ')[0]).join(', ')}${plan.length > 3 ? '…' : ''}`);
 }
+/* a frame the kit draws (its blocks are whole layers; its decorations stay put) - not yet a fixed design */
+function kitDrawn() { const L = (lastCanvasLayers || []).filter(x => x.mfPath && !/^locked:background/.test(x.mfPath)); return L.length > 0 && !L.some(x => htmlPath(x.mfPath)); }
+async function splitLayers() {
+  const fid = selectedFrameId; if (!fid || !kitDrawn()) return;
+  await frameStateCall(fid, 'detach', 'Split into layers: every part can be moved and grouped now (undo to go back)');
+}
 function layerToolsHTML() {
   const c = clipGet();
-  return `<div class="nx-ltools"><button class="nx-btn ghost" data-addtext data-tip="Add a new text layer to this frame">${I('addtext')}Add text</button><button class="nx-btn ghost" data-lfind data-tip="Group the layers the way LA Studio does: the heading with its bar, each card, each row, each bar with its labels">${I('find')}Find groups</button></div>`;
+  return `<div class="nx-ltools"><button class="nx-btn ghost" data-addtext data-tip="Add a new text layer to this frame">${I('addtext')}Add text</button><button class="nx-btn ghost" data-lfind data-tip="Group the layers the way LA Studio does: the heading with its bar, each card, each row, each bar with its labels">${I('find')}Find groups</button>${kitDrawn() ? `<button class="nx-btn ghost" data-lsplit data-tip="Every part of the kit's blocks (a card's picture and words, a table's rows, the background decorations) becomes a layer of its own that can be moved and grouped. The frame becomes a fixed design.">${I('ungroup')}Split into layers</button>` : ''}</div>`;
 }
 function copyLayer(L) {
   const fr = P?.spec?.frames?.find(f => f.id === selectedFrameId); if (!fr || !L) return;

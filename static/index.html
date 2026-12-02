@@ -3154,7 +3154,7 @@ function mfPlacePath(fr,mfPath){
  const m=/^items\.(\d+)$/.exec(mfPath);
  return !!(m&&Array.isArray(fr.items)&&typeof fr.items[+m[1]]==='string');
 }
-async function patchFrameItemMove(idx,x,y,cardIdx,mfPath,outer){
+async function patchFrameItemMove(idx,x,y,cardIdx,mfPath,outer,more){
  if(!selectedFrameId||!P?.spec)return;
  const fid=selectedFrameId;
  const fi=P.spec.frames.findIndex(f=>f.id===fid);
@@ -3183,6 +3183,7 @@ async function patchFrameItemMove(idx,x,y,cardIdx,mfPath,outer){
    setSpecPath(fr,mfPath+'.x',Math.round(x));
    setSpecPath(fr,mfPath+'.y',Math.round(y));
    setSpecPath(fr,mfPath+'.abs',true);
+   if(more&&more.stage){setSpecPath(fr,mfPath+'.stage',true);if(more.w)setSpecPath(fr,mfPath+'.w',Math.round(more.w));if(more.scale)setSpecPath(fr,mfPath+'.scale',+(+more.scale).toFixed(3))}   // a ZO block placed on the stage keeps its size
   }else if(/^els\.\d+$/.test(mfPath)||/^(layers|under)\.\d+$/.test(mfPath)){
    setSpecPath(fr,mfPath+'.x',Math.round(x));
    setSpecPath(fr,mfPath+'.y',Math.round(y));
@@ -3401,7 +3402,7 @@ async function expFrame(fid){
 }
 window.addEventListener('message',e=>{
  if(e.data?.studio==='edit')handleStudioEdit(e.data);
- if(e.data?.studio==='move')patchFrameItemMove(e.data.idx,e.data.x,e.data.y,e.data.cardIdx,e.data.mfPath,e.data.outer);
+ if(e.data?.studio==='move')patchFrameItemMove(e.data.idx,e.data.x,e.data.y,e.data.cardIdx,e.data.mfPath,e.data.outer,e.data);
  if(e.data?.studio==='resize')patchFrameItemResize(e.data.idx,{w:e.data.w,h:e.data.h,size:e.data.size,cardIdx:e.data.cardIdx,mfPath:e.data.mfPath||null,outer:e.data.outer});
  if(e.data?.studio==='inline')patchFrameInline(e.data);
  if(e.data?.studio==='layers-ready'&&editModeOpen){
