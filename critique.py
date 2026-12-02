@@ -245,8 +245,15 @@ def run(
     order = [str(f.get("id")) for f in spec.get("frames") or [] if isinstance(f, dict)]
     report["warns_before"] = sum(len(w) for _, w in renders.values())
     focus: set[str] | None = set(only_ids) if only_ids else None  # round 1 = every frame (or only_ids)
-    # Settings switch "Layout fixes: only when the check flags something": skip clean batches, one round only
-    if claude_client.setting_on("fix_light", "STUDIO_FIX_LIGHT", "on"):
+    # Settings → Configs "Layout fixes": "check" = no AI at all (the check's findings are listed for the person, who
+    # fixes a frame with Edit with AI when they want); "on" = only flagged batches, one round; "off" = always, 2 rounds
+    mode = claude_client.setting_value("fix_light", "STUDIO_FIX_LIGHT", "check")
+    if mode == "check":
+        report["remaining"] = [f"{fid}: {w}" for fid in order if fid in renders for w in renders[fid][1]]
+        report["warns_after"] = report["warns_before"]
+        say(f"critique: layout check only, no AI fixes ({report['warns_before']} finding(s))")
+        return spec, report
+    if mode in ("1", "on", "true", "yes"):
         rounds = min(rounds, 1)
         if not report["warns_before"]:
             say("critique: layout check found nothing, skipping (fix_light)")

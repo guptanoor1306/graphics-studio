@@ -137,8 +137,8 @@ _USAGE_SCHEMA = """CREATE TABLE IF NOT EXISTS usage_log (
     ts DOUBLE PRECISION, label TEXT, model TEXT, project_id INTEGER, input_tokens INTEGER, cache_read INTEGER,
     cache_write INTEGER, cache_write_1h INTEGER, output_tokens INTEGER, cost DOUBLE PRECISION)"""
 _SETTINGS_SCHEMA = "CREATE TABLE IF NOT EXISTS studio_settings (skey TEXT PRIMARY KEY, svalue TEXT)"
-SETTING_DEFAULTS = {"fix_light": "on"}   # cheaper layout fixes unless switched back in Settings
-SETTINGS_ALLOWED = {"sb_split": ("off", "on"), "pdf_light": ("off", "on"), "fix_light": ("off", "on"), "light_kits": None}   # light_kits: a list of kits
+SETTING_DEFAULTS = {"fix_light": "check"}   # layout fixes: the check runs, Claude fixes nothing unless asked (Settings → Configs)
+SETTINGS_ALLOWED = {"sb_split": ("off", "on"), "pdf_light": ("off", "on"), "fix_light": ("off", "on", "check"), "light_kits": None}   # light_kits: a list of kits
 _SETTINGS_CACHE: dict = {"at": 0.0, "v": {}}
 
 
@@ -231,7 +231,8 @@ def usage(days: int = 30):
             "projects": top, "kits": sorted(({"kit": b["kit"], "cost": round(b["cost"], 4), "calls": b["calls"], "videos": len(b["videos"])}
                                              for b in by_kit.values()), key=lambda x: -x["cost"]),
             "light_kits": sorted(claude_client.light_kits() or []), "light_kits_set": claude_client.light_kits() is not None,
-            "settings": {k: (_settings().get(k) or ("on" if claude_client.setting_on(k, {"sb_split": "STUDIO_SB_SPLIT", "fix_light": "STUDIO_FIX_LIGHT"}.get(k, ""), SETTING_DEFAULTS.get(k, "off")) else "off")) for k in SETTINGS_ALLOWED if k != "light_kits"}}
+            "settings": {**{k: (_settings().get(k) or ("on" if claude_client.setting_on(k, {"sb_split": "STUDIO_SB_SPLIT"}.get(k, ""), SETTING_DEFAULTS.get(k, "off")) else "off")) for k in ("sb_split", "pdf_light")},
+                         "fix_light": claude_client.setting_value("fix_light", "STUDIO_FIX_LIGHT", SETTING_DEFAULTS["fix_light"])}}
 
 
 @app.put("/api/settings")

@@ -401,29 +401,36 @@ async function costWin(days = 30, showCfg = false) {
   const legacy = !d.light_kits_set && (d.settings.sb_split === 'on' || d.settings.pdf_light === 'on');
   const kitRows = CH.map(c => kitsOf(c).map(k => `<div class="nx-cfgk"><span><i style="background:${kitColour(k)}"></i>${E(c.name)} · ${E(kitName(k))}</span>
       <div class="nx-seg nx-cseg" role="group"><button class="${!light.has(k) ? 'on' : ''}" data-kit="${k}" data-v="opus">Opus</button><button class="${light.has(k) ? 'on' : ''}" data-kit="${k}" data-v="light">Cheaper</button></div></div>`).join('')).join('');
-  const cfg = `<div class="nx-cfg"${showCfg ? '' : ' hidden'}>
-    <div class="nx-cfgh"><b>Configs</b><small>For the team's admin: changes how every new video is made.</small></div>
-    <div class="nx-cfgcols"><div><div class="nx-lab">Model for each kit</div><small class="nx-cfgn">Best: Opus writes everything. Cheaper: for a script Opus plans and Sonnet draws each frame; for a storyboard PDF Sonnet copies the frames. Keep a kit on Best if its frames come out worse (Mutual Fund did).${legacy ? ' Until a kit is changed here, the older all-kits switches are used.' : ''}</small><div class="nx-cfgkits">${kitRows}</div></div>
-      <div><div class="nx-lab">Layout fixes</div><small class="nx-cfgn">After frames are made, Claude checks them and fixes problems. "Only flagged" skips batches the check finds clean and does one pass (less than half the cost).</small>
-        <div class="nx-cfgk"><span>All kits</span>${seg('fix_light', d.settings.fix_light, 'Always, 2 passes', 'Only flagged, 1 pass')}</div></div></div></div>`;
+  const cfg = `<div class="nx-cfg">
+    <div class="nx-cfgh"><small>For the team's admin: changes how every new video is made.</small></div>
+    <div class="nx-cfgcols"><div><div class="nx-lab">Model for each kit</div><small class="nx-cfgn">Opus: Opus writes everything. Cheaper: for a script Opus plans and Sonnet draws each frame; for a storyboard PDF Sonnet copies the frames. Keep a kit on Opus if its frames come out worse (Mutual Fund did).${legacy ? ' Until a kit is changed here, the older all-kits switches are used.' : ''}</small><div class="nx-cfgkits">${kitRows}</div></div>
+      <div><div class="nx-lab">Layout fixes after frames are made</div><small class="nx-cfgn">The layout check (overlaps, text running out) always runs and costs nothing; what it finds is listed when the frames are ready. Off: Claude fixes nothing on its own, you fix a frame with Edit with AI when you want. Flagged: Claude fixes only frames the check flags, one pass. Always: Claude looks at every frame, two passes.</small>
+        <div class="nx-cfgk"><span>All kits</span><div class="nx-seg nx-cseg" role="group">${[['check', 'Off'], ['on', 'Flagged'], ['off', 'Always']].map(([v, l]) => `<button class="${(d.settings.fix_light || 'check') === v ? 'on' : ''}" data-set="fix_light" data-v="${v}">${l}</button>`).join('')}</div></div></div></div></div>`;
   const kits = d.kits || [], ktot = Math.max(0.0001, kits.reduce((a, k) => a + k.cost, 0));
-  const dayBar = x => { const ks = Object.entries(x.kits || {}).sort((a, b) => b[1] - a[1]); const h = Math.max(3, Math.round(64 * x.cost / max));
-    return `<div class="nx-cday" data-tip="${x.day}: ${money(x.cost)} · ${x.calls} calls${ks.length ? ' · ' + ks.map(([k, v]) => `${kitLabel(k)} ${money(v)}`).join(', ') : ''}"><i style="height:${h}px">${ks.map(([k, v]) => `<em style="flex:${v} 0 0;background:${kitColour(k)}"></em>`).join('')}</i><span>${x.day.slice(8)}</span></div>`; };
-  const left = `<div class="nx-costh"><div><b>${money(d.total)}</b><span>${d.calls} Claude call${d.calls === 1 ? '' : 's'} in the last ${d.days} days</span></div>
+  const tab = showCfg ? 'cfg' : (S.costTab || 'day');
+  const dayBar = x => { const ks = Object.entries(x.kits || {}).sort((a, b) => b[1] - a[1]); const h = Math.max(3, Math.round(150 * x.cost / max));
+    return `<div class="nx-cday" data-tip="${x.day}: ${money(x.cost)} · ${x.calls} calls${ks.length ? ' · ' + ks.map(([k, v]) => `${kitLabel(k)} ${money(v)}`).join(', ') : ''}"><small>${x.cost >= 0.5 ? money(x.cost) : ''}</small><i style="height:${h}px">${ks.map(([k, v]) => `<em style="flex:${v} 0 0;background:${kitColour(k)}"></em>`).join('')}</i><span>${x.day.slice(8)}</span></div>`; };
+  const legend = kits.length ? `<div class="nx-cleg">${kits.slice(0, 6).map(k => `<span><i style="background:${kitColour(k.kit)}"></i>${E(kitLabel(k.kit))}</span>`).join('')}</div>` : '';
+  const paneDay = `${d.by_day.length ? `<div class="nx-cdays big">${d.by_day.map(dayBar).join('')}</div>${legend}` : '<p class="nx-wp">No Claude calls in this period.</p>'}
+    ${d.projects.length ? `<div class="nx-lab" style="margin-top:22px">Videos that cost the most</div><div class="nx-cproj">${d.projects.map(p => `<div><span>${E(p.name)}</span><em class="nx-ckit"><i style="background:${kitColour(p.kit)}"></i>${E(kitLabel(p.kit))}</em><b>${money(p.cost)}</b></div>`).join('')}</div>` : ''}`;
+  const paneKit = kits.length ? `<div class="nx-ckits">${kits.map(k => `<div><span><i style="background:${kitColour(k.kit)}"></i>${E(kitLabel(k.kit))}</span><small>${k.videos ? `${k.videos} video${k.videos === 1 ? '' : 's'} · ` : ''}${k.calls} calls · ${Math.round(100 * k.cost / ktot)}%</small><b>${money(k.cost)}</b><u style="width:${Math.max(1, Math.round(100 * k.cost / ktot))}%;background:${kitColour(k.kit)}"></u></div>`).join('')}</div>` : '<p class="nx-wp">No Claude calls in this period.</p>';
+  const paneStep = d.jobs.length ? `<table class="nx-ctab"><thead><tr><th>Step</th><th>Model</th><th class="r">Calls</th><th class="r">Tokens in / out</th><th class="r">Cost</th></tr></thead><tbody>
+      ${d.jobs.map(j => `<tr><td>${E(JOB[j.label] || j.label)}</td><td><span class="nx-chip">${E(modelName(j.model))}</span></td><td class="r">${j.calls}</td><td class="r">${ktok(j.input + j.cache_read + j.cache_write)} / ${ktok(j.output)}</td><td class="r"><b>${money(j.cost)}</b></td></tr>`).join('')}</tbody></table>` : '<p class="nx-wp">No Claude calls in this period.</p>';
+  const body = `<div class="nx-cost">
+    <div class="nx-costh"><div><b>${money(d.total)}</b><span>${d.calls} Claude call${d.calls === 1 ? '' : 's'} in the last ${d.days} days</span></div>
       <div class="nx-seg nx-cseg" role="group">${[7, 30, 90].map(n => `<button class="${n === d.days ? 'on' : ''}" data-days="${n}">${n} days</button>`).join('')}</div></div>
-    ${d.jobs.length ? `<div class="nx-lab">By step</div><table class="nx-ctab"><thead><tr><th>Step</th><th>Model</th><th class="r">Calls</th><th class="r">Tokens in / out</th><th class="r">Cost</th></tr></thead><tbody>
-      ${d.jobs.map(j => `<tr><td>${E(JOB[j.label] || j.label)}</td><td><span class="nx-chip">${E(modelName(j.model))}</span></td><td class="r">${j.calls}</td><td class="r">${ktok(j.input + j.cache_read + j.cache_write)} / ${ktok(j.output)}</td><td class="r"><b>${money(j.cost)}</b></td></tr>`).join('')}</tbody></table>` : '<p class="nx-wp">No Claude calls recorded yet.</p>'}`;
-  const right = `${kits.length ? `<div class="nx-lab">By channel</div><div class="nx-ckits">${kits.map(k => `<div><span><i style="background:${kitColour(k.kit)}"></i>${E(kitLabel(k.kit))}</span><small>${k.videos ? `${k.videos} video${k.videos === 1 ? '' : 's'} · ` : ''}${Math.round(100 * k.cost / ktot)}%</small><b>${money(k.cost)}</b><u style="width:${Math.round(100 * k.cost / ktot)}%;background:${kitColour(k.kit)}"></u></div>`).join('')}</div>` : ''}
-    ${d.by_day.length ? `<div class="nx-lab" style="margin-top:16px">By day</div><div class="nx-cdays">${d.by_day.map(dayBar).join('')}</div>` : ''}
-    ${d.projects.length ? `<div class="nx-lab" style="margin-top:16px">Videos that cost the most</div><div class="nx-cproj">${d.projects.map(p => `<div><span>${E(p.name)}</span><em class="nx-ckit"><i style="background:${kitColour(p.kit)}"></i>${E(kitLabel(p.kit))}</em><b>${money(p.cost)}</b></div>`).join('')}</div>` : ''}`;
-  const body = `<div class="nx-cost">${cfg}<div class="nx-ccols"><div>${left}</div><div>${right}</div></div>
+    <div class="nx-ctabs" role="tablist">${[['day', 'By day'], ['kit', 'By channel'], ['step', 'By step'], ['cfg', 'Configs']].map(([k, l]) => `<button role="tab" class="${tab === k ? 'on' : ''}" data-ctab="${k}" aria-selected="${tab === k}">${l}</button>`).join('')}</div>
+    <div class="nx-cpane" data-pane="day"${tab === 'day' ? '' : ' hidden'}>${paneDay}</div>
+    <div class="nx-cpane" data-pane="kit"${tab === 'kit' ? '' : ' hidden'}>${paneKit}</div>
+    <div class="nx-cpane" data-pane="step"${tab === 'step' ? '' : ' hidden'}>${paneStep}</div>
+    <div class="nx-cpane" data-pane="cfg"${tab === 'cfg' ? '' : ' hidden'}>${cfg}</div>
     <p class="nx-cnote">Prices: Opus 5.5 $4 in / $20 out, Sonnet 5.5 $2 / $10 per million tokens; cached input is billed at a small fraction. Picture generation outside Claude is not included.</p></div>`;
   const w = win({ title: 'Settings', ok: 'Done', wide: true, body, onOk: () => {} });
   const wn = w.el.querySelector('.nx-win'); wn.classList.add('nx-costwin');
-  const head = wn.querySelector('.nx-wh'), xb = head.querySelector('[data-x]'); (xb || head).insertAdjacentHTML(xb ? 'beforebegin' : 'beforeend', `<button class="nx-btn ghost sm nx-cfgbtn${showCfg ? ' on' : ''}" data-cfg data-tip="Which model each kit uses, and layout fixes">${I('gear')}Configs</button>`);
-  wn.querySelector('[data-cfg]').onclick = e => { const c = wn.querySelector('.nx-cfg'); c.hidden = !c.hidden; e.currentTarget.classList.toggle('on', !c.hidden); };
   w.el.querySelector('.nx-cost').onclick = async e => {
-    const dd = e.target.closest('[data-days]'); if (dd) { w.close(); return costWin(+dd.dataset.days, !wn.querySelector('.nx-cfg').hidden); }
+    const ct = e.target.closest('[data-ctab]');
+    if (ct) { if (ct.dataset.ctab !== 'cfg') S.costTab = ct.dataset.ctab; wn.querySelectorAll('[data-ctab]').forEach(b => { b.classList.toggle('on', b === ct); b.setAttribute('aria-selected', b === ct); }); wn.querySelectorAll('[data-pane]').forEach(p => { p.hidden = p.dataset.pane !== ct.dataset.ctab; }); return; }
+    const dd = e.target.closest('[data-days]'); if (dd) { w.close(); return costWin(+dd.dataset.days); }
     const kb = e.target.closest('[data-kit]');
     if (kb) {
       const next = new Set(light); if (kb.dataset.v === 'light') next.add(kb.dataset.kit); else next.delete(kb.dataset.kit);
@@ -438,7 +445,7 @@ async function costWin(days = 30, showCfg = false) {
       try { await api('/api/settings', { method: 'PUT', body: JSON.stringify({ key: s.dataset.set, value: s.dataset.v }) }); }
       catch (er) { return toast(er.message || String(er), { err: true }); }
       s.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === s));
-      toast(s.dataset.v === 'on' ? 'Layout fixes: only when the check flags something, 1 pass' : 'Layout fixes: always, 2 passes');
+      toast({ check: 'Layout fixes: off (the check lists problems; fix with Edit with AI)', on: 'Layout fixes: Claude fixes flagged frames, 1 pass', off: 'Layout fixes: Claude looks at every frame, 2 passes' }[s.dataset.v] || 'Saved');
     }
   };
 }
