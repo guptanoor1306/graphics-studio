@@ -138,7 +138,7 @@ _USAGE_SCHEMA = """CREATE TABLE IF NOT EXISTS usage_log (
     cache_write INTEGER, cache_write_1h INTEGER, output_tokens INTEGER, cost DOUBLE PRECISION)"""
 _SETTINGS_SCHEMA = "CREATE TABLE IF NOT EXISTS studio_settings (skey TEXT PRIMARY KEY, svalue TEXT)"
 SETTING_DEFAULTS = {"fix_light": "on"}   # cheaper layout fixes unless switched back in Settings
-SETTINGS_ALLOWED = {"sb_split": ("off", "on"), "pdf_light": ("off", "on"), "fix_light": ("off", "on")}
+SETTINGS_ALLOWED = {"sb_split": ("off", "on"), "pdf_light": ("off", "on"), "fix_light": ("off", "on"), "light_kits": None}   # light_kits: a list of kits
 _SETTINGS_CACHE: dict = {"at": 0.0, "v": {}}
 
 
@@ -206,25 +206,44 @@ def usage(days: int = 30):
         d["jobs"][r["label"]] = d["jobs"].get(r["label"], 0.0) + float(r["cost"] or 0)
         if r["project_id"]:
             projects[r["project_id"]] = projects.get(r["project_id"], 0.0) + float(r["cost"] or 0)
-    names = {}
+    names, themes = {}, {}
     if projects:
         with connect() as c:
-            ids = list(projects)[:200]
+            ids = list(projects)[:2000]
             q = ",".join("?" * len(ids))
-            names = {r["id"]: r["name"] for r in c.execute(f"select id,name from projects where id in ({q})", ids).fetchall()}
-    top = sorted(({"id": k, "name": names.get(k, f"#{k}"), "cost": round(v, 4)} for k, v in projects.items()),
+            for r in c.execute(f"select id,name,theme from projects where id in ({q})", ids).fetchall():
+                names[r["id"]] = r["name"]; themes[r["id"]] = r["theme"] or ""
+    by_kit: dict = {}
+    for r in rows:   # which kit (channel) the money went to; calls with no video are "other"
+        kit = themes.get(r["project_id"], "") if r["project_id"] else ""
+        b = by_kit.setdefault(kit, {"kit": kit, "cost": 0.0, "calls": 0, "videos": set()})
+        b["cost"] += float(r["cost"] or 0); b["calls"] += 1
+        if r["project_id"]:
+            b["videos"].add(r["project_id"])
+        day = time.strftime("%Y-%m-%d", time.gmtime(r["ts"]))
+        dk = by_day[day].setdefault("kits", {})
+        dk[kit] = dk.get(kit, 0.0) + float(r["cost"] or 0)
+    top = sorted(({"id": k, "name": names.get(k, f"#{k}"), "kit": themes.get(k, ""), "cost": round(v, 4)} for k, v in projects.items()),
                  key=lambda x: -x["cost"])[:10]
     return {"days": days, "since": since, "total": round(sum(j["cost"] for j in jobs.values()), 4), "calls": len(rows),
             "jobs": sorted(({**j, "cost": round(j["cost"], 4)} for j in jobs.values()), key=lambda x: -x["cost"]),
             "by_day": [{**d, "cost": round(d["cost"], 4)} for d in sorted(by_day.values(), key=lambda x: x["day"])],
-            "projects": top, "settings": {k: (_settings().get(k) or ("on" if claude_client.setting_on(k, {"sb_split": "STUDIO_SB_SPLIT", "fix_light": "STUDIO_FIX_LIGHT"}.get(k, ""), SETTING_DEFAULTS.get(k, "off")) else "off")) for k in SETTINGS_ALLOWED}}
+            "projects": top, "kits": sorted(({"kit": b["kit"], "cost": round(b["cost"], 4), "calls": b["calls"], "videos": len(b["videos"])}
+                                             for b in by_kit.values()), key=lambda x: -x["cost"]),
+            "light_kits": sorted(claude_client.light_kits() or []), "light_kits_set": claude_client.light_kits() is not None,
+            "settings": {k: (_settings().get(k) or ("on" if claude_client.setting_on(k, {"sb_split": "STUDIO_SB_SPLIT", "fix_light": "STUDIO_FIX_LIGHT"}.get(k, ""), SETTING_DEFAULTS.get(k, "off")) else "off")) for k in SETTINGS_ALLOWED if k != "light_kits"}}
 
 
 @app.put("/api/settings")
 async def put_setting(req: Request):
     b = await req.json()
     k, v = str(b.get("key") or ""), str(b.get("value") or "")
-    if k not in SETTINGS_ALLOWED or v not in SETTINGS_ALLOWED[k]:
+    if k == "light_kits":   # the kits that use the cheaper models: names of kit folders only
+        names = [x.strip() for x in v.split(",") if x.strip()]
+        if any(not re.fullmatch(r"[a-z0-9-]{2,60}", x) or not (THEMES / x).is_dir() for x in names):
+            raise HTTPException(400, "unknown kit")
+        v = ",".join(sorted(set(names)))
+    elif k not in SETTINGS_ALLOWED or v not in SETTINGS_ALLOWED[k]:
         raise HTTPException(400, "unknown setting")
 
     def put():

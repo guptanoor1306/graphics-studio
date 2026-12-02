@@ -1161,7 +1161,7 @@ def _call_storyboard(
                     },
                 }
             )
-    if sb_split_on():
+    if sb_split_on(theme_dir):
         try:
             return _storyboard_split(theme_dir, content, msg, tool_schema)
         except Exception as e:   # anything odd in the two-pass route: make it the usual way
@@ -1189,8 +1189,38 @@ def setting_on(key: str, env: str = "", default: str = "off") -> bool:
     return str(v).strip().lower() in ("1", "on", "true", "yes", "split", "sonnet")
 
 
-def sb_split_on() -> bool:
-    """Storyboard in two passes? The Cost window's switch (saved setting) wins over STUDIO_SB_SPLIT (default off)."""
+def light_kits() -> set | None:
+    """Kits set to the cheaper models in Settings → Configs ("Opus plans, Sonnet draws" for a script, Sonnet for a PDF),
+    or None when the per-kit choice was never saved (then the older all-kits switches decide)."""
+    v = None
+    if SETTING:
+        try:
+            v = SETTING("light_kits")
+        except Exception:
+            v = None
+    if v is None:
+        return None
+    return {x.strip() for x in str(v).split(",") if x.strip()}
+
+
+def kit_is_light(theme_dir) -> bool | None:
+    lk = light_kits()
+    if lk is None or theme_dir is None:
+        return None
+    return pathlib.Path(theme_dir).name in lk
+
+
+def pdf_light_on(theme_dir=None) -> bool:
+    k = kit_is_light(theme_dir)
+    return setting_on("pdf_light") if k is None else k
+
+
+def sb_split_on(theme_dir=None) -> bool:
+    """Storyboard in two passes? The kit's choice in Settings → Configs, else the older switch (saved setting), else
+    STUDIO_SB_SPLIT (default off)."""
+    k = kit_is_light(theme_dir)
+    if k is not None:
+        return k
     v = None
     if SETTING:
         try:
@@ -1699,7 +1729,7 @@ def _call_with_pdf(
     ttl = os.environ.get("STUDIO_PDF_CACHE_TTL", "1h").strip()
     content[-1]["cache_control"] = {"type": "ephemeral", "ttl": "1h"} if ttl == "1h" else {"type": "ephemeral"}
     content.append({"type": "text", "text": preface + msg})
-    r = _messages_create(label="pdf-batch", model=LIGHT_MODEL if setting_on("pdf_light") else None,
+    r = _messages_create(label="pdf-batch", model=LIGHT_MODEL if pdf_light_on(theme_dir) else None,
         max_tokens=max_tokens,
         system=_system(theme_dir, "1h" if ttl == "1h" else None),   # 1-hour entries must come first
         tools=[tool_schema],

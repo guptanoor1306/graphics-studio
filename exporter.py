@@ -208,10 +208,47 @@ class _SharedBrowser:
                 cls._browser = await launch_chromium(cls._pw)
             return cls._browser
 
+    _busy = 0
+    _last = 0.0
+    _watch = None
+    IDLE_S = int(os.environ.get("LAYERS_BROWSER_IDLE_S", "300"))
+
+    @classmethod
+    async def _idle_watch(cls):
+        """Chromium holds a few hundred MB of memory, and the server is billed for the memory it holds: after
+        IDLE_S seconds with no frame being made, it is closed (the next Make Layers opens it again in about a second)."""
+        import time as _t
+        while True:
+            await asyncio.sleep(30)
+            if cls._browser is not None and cls._busy == 0 and _t.time() - cls._last > cls.IDLE_S:
+                async with cls._alock:
+                    if cls._browser is None or cls._busy:
+                        continue
+                    try:
+                        await cls._browser.close()
+                    except Exception:
+                        pass
+                    cls._browser = None
+                    try:
+                        if cls._pw is not None:
+                            await cls._pw.stop()
+                    except Exception:
+                        pass
+                    cls._pw = None
+                    print("layers browser: closed after being idle", flush=True)
+
     @classmethod
     def render(cls, pages, want_png, viewport, timeout=180):
+        import time as _t
         async def go():
-            return await _render_with(await cls.browser(), pages, want_png, viewport)
+            if cls._watch is None:
+                cls._watch = asyncio.get_running_loop().create_task(cls._idle_watch())
+            cls._busy += 1
+            try:
+                return await _render_with(await cls.browser(), pages, want_png, viewport)
+            finally:
+                cls._busy -= 1
+                cls._last = _t.time()
         return asyncio.run_coroutine_threadsafe(go(), cls.loop()).result(timeout=timeout)
 
 
