@@ -1054,3 +1054,13 @@ body.nx .nx-fl textarea{border:1px solid var(--line);border-radius:10px;padding:
 .nx-sk textarea.nx-field{height:auto;min-height:0;resize:vertical}
 .nx-skrule-add textarea.nx-field{height:58px}
 .nx-skf textarea.nx-field{height:58px}
+.nx-skbar{align-items:center}
+.nx-skbar.adding{display:block}
+.nx-skform{max-width:none}
+.nx-skf .nx-cseg{display:inline-flex;flex-wrap:nowrap}
+.nx-skf .nx-cseg button{white-space:nowrap}
+.nx-skf label{display:block}
+.nx-skfb{margin-top:4px;padding-top:12px;border-top:1px solid #E5E5EA}
+.nx-sksearch{height:34px}
+.nx-skf .nx-field,.nx-skrule-add .nx-field,.nx-sksearch{background:#fff;border:1px solid #D1D1D6;border-radius:8px}
+.nx-skf .nx-field:focus,.nx-skrule-add .nx-field:focus,.nx-sksearch:focus{border-color:#0071E3;outline:none;box-shadow:0 0 0 3px rgba(0,113,227,.15)}

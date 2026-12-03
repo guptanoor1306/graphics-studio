@@ -455,7 +455,7 @@ async function costWin(days = 30, showCfg = false) {
 
 /* ---------------- Skill configuration: a kit's pictures and rules, what the team added, and who changed what ---------------- */
 const SKILL_KITS = ['varsity-mf-graphics'];
-const SKILL_CATS = [['illus', 'Illustration'], ['ui', 'Icon or UI'], ['decor', 'Decoration'], ['bg', 'Background'], ['', 'Other']];
+const SKILL_CATS = [['illus', 'Illustration'], ['ui', 'Icon'], ['decor', 'Decoration'], ['bg', 'Background'], ['', 'Other']];
 const agoTs = ts => { const s = Math.max(0, Date.now() / 1000 - (ts || 0)); return s < 60 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : s < 86400 * 30 ? `${Math.round(s / 86400)} days ago` : new Date(ts * 1000).toLocaleDateString(); };
 async function skillWin(theme, tab = 'pics') {
   let v; try { v = await api('/api/skill/' + encodeURIComponent(theme)); } catch (e) { return toast(e.message || String(e), { err: true }); }
@@ -479,7 +479,7 @@ async function skillWin(theme, tab = 'pics') {
       </div></div>`;
   const panePics = () => {
     const mine = v.added.filter(r => match(r.name, r.body)), kit = v.kit.filter(a => match(a.path, a.use));
-    return `<div class="nx-skbar">${addForm()}<span class="nx-sp"></span><input class="nx-field nx-sksearch" data-skq placeholder="Search pictures" value="${E(q)}"></div>
+    return `<div class="nx-skbar${add ? ' adding' : ''}">${addForm()}${add ? '' : `<span class="nx-sp"></span><input class="nx-field nx-sksearch" data-skq placeholder="Search pictures" value="${E(q)}">`}</div>
       <div class="nx-lab">Added by the team <span class="nx-skn">${v.added.length}</span></div>
       ${mine.length ? `<div class="nx-skgrid">${mine.map(r => `<div class="nx-skcard${r.on ? '' : ' off'}">${pic(r.url)}<div class="tx"><b>${E(r.name)}</b><p>${E(r.body)}</p>${by(r)}</div><div class="ac">${tog(r.on, `data-skon="${r.id}"`)}<button class="nx-ib sm" data-skdel="${r.id}" aria-label="Remove" data-tip="Remove from the skill">${I('trash')}</button></div></div>`).join('')}</div>`
         : `<p class="nx-skempty">${q ? 'No added picture matches.' : 'Nothing added yet. Pictures you add here are used in new frames and in Prompt, like the kit’s own.'}</p>`}
@@ -2615,6 +2615,7 @@ function copyLayer(L) {
 }
 /* a layer as it looks on the canvas, on its own: placed where it stands, with the look it takes from the frame written on it */
 function standaloneOuter(el) {
+  if (el.ownerSVGElement && el.tagName.toLowerCase() !== 'svg') return svgOuter(el);   // a shape inside an SVG design: it only draws inside an <svg>
   const w = el.ownerDocument.defaultView, cs = w.getComputedStyle(el), r = el.getBoundingClientRect(), c = el.cloneNode(true);
   const keep = ['font-family', 'font-size', 'font-weight', 'font-style', 'line-height', 'letter-spacing', 'text-transform', 'text-align', 'color', 'background-color', 'background-image', 'background-size', 'background-position', 'border', 'border-radius', 'box-shadow', 'padding', 'opacity', 'white-space', 'display', 'align-items', 'justify-content', 'gap'];
   const st = keep.map(k => { const v = cs.getPropertyValue(k); return v && !/^(normal|none|auto|0px|rgba\(0, 0, 0, 0\))$/.test(v) || ['font-family', 'font-size', 'color'].includes(k) ? `${k}:${v}` : ''; }).filter(Boolean).join(';');
@@ -2623,6 +2624,40 @@ function standaloneOuter(el) {
   c.classList.remove('studio-editable', 'studio-dragging');
   ['data-mf-path', 'data-spec-idx', 'data-studio-locked', 'data-layer-type', 'data-layer-label', 'data-mf-tagged', 'data-psd-group', 'data-psd-merge', 'data-html-block'].forEach(a => c.removeAttribute(a));
   return c.outerHTML.slice(0, 60000);
+}
+/* a part of an SVG design (a rect, a path, a group with its text) on its own: its own small <svg> where it stood, cropped to it,
+   with the look its classes gave it written on every shape, and the gradients / clips / filters it uses (renamed, so they
+   never clash with the frame it is pasted into) */
+function svgOuter(el) {
+  const w = el.ownerDocument.defaultView, svg = el.ownerSVGElement, NS = 'http://www.w3.org/2000/svg';
+  const r = el.getBoundingClientRect(), inv = svg.getScreenCTM().inverse();
+  const pt = (x, y) => { const p = svg.createSVGPoint(); p.x = x; p.y = y; return p.matrixTransform(inv); };
+  const a = pt(r.left, r.top), b = pt(r.right, r.bottom);
+  const vx = Math.min(a.x, b.x), vy = Math.min(a.y, b.y), vw = Math.max(1, Math.abs(b.x - a.x)), vh = Math.max(1, Math.abs(b.y - a.y));
+  const PROPS = ['fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-linecap', 'stroke-linejoin', 'stroke-dasharray', 'opacity', 'font-family', 'font-size', 'font-weight', 'font-style', 'letter-spacing', 'text-anchor', 'dominant-baseline', 'filter', 'clip-path', 'mask'];
+  const c = el.cloneNode(true), src = [el, ...el.querySelectorAll('*')], dst = [c, ...c.querySelectorAll('*')];
+  src.forEach((n, i) => { const d = dst[i]; if (!d || !d.setAttribute) return; const cs = w.getComputedStyle(n);
+    d.setAttribute('style', PROPS.map(k => { const v = cs.getPropertyValue(k); return v && v !== 'none' && v !== 'normal' || k === 'fill' ? `${k}:${v.replace(/url\(\s*["']([^"']*)["']\s*\)/g, 'url($1)')}` : ''; }).filter(Boolean).join(';') + (n.getAttribute('style') ? ';' + n.getAttribute('style') : ''));
+    d.removeAttribute('class'); });
+  // where it sits: the transforms of the groups around it
+  const m = (svg.getScreenCTM().inverse()).multiply(el.parentNode.getScreenCTM ? el.parentNode.getScreenCTM() : svg.getScreenCTM());
+  const g = document.createElementNS(NS, 'g'); g.setAttribute('transform', `matrix(${m.a},${m.b},${m.c},${m.d},${m.e},${m.f})`); g.appendChild(c);
+  // the defs it points at (url(#id) / href="#id"), and what those point at in turn
+  const sfx = '_p' + Date.now().toString(36), want = new Set(), defs = document.createElementNS(NS, 'defs');
+  const refs = t => { (String(t).match(/url\(\s*["']?#([^"')\s]+)/g) || []).forEach(u => want.add(u.replace(/^url\(\s*["']?#/, ''))); (String(t).match(/href="#([^"]+)"/g) || []).forEach(u => want.add(u.slice(7, -1))); };
+  refs(g.outerHTML);
+  const done = new Set();
+  for (let guard = 0; guard < 50 && [...want].some(id => !done.has(id)); guard++) {
+    [...want].filter(id => !done.has(id)).forEach(id => { done.add(id); const d = svg.ownerDocument.getElementById(id); if (!d) return; const k = d.cloneNode(true); defs.appendChild(k); refs(k.outerHTML); });
+  }
+  const out = document.createElementNS(NS, 'svg');
+  out.setAttribute('xmlns', NS); out.setAttribute('viewBox', `${vx} ${vy} ${vw} ${vh}`); out.setAttribute('preserveAspectRatio', 'none'); out.setAttribute('overflow', 'visible');
+  out.setAttribute('style', `position:absolute;left:${Math.round(r.left)}px;top:${Math.round(r.top)}px;width:${Math.round(r.width)}px;height:${Math.round(r.height)}px;margin:0;overflow:visible`);
+  if (defs.childNodes.length) out.appendChild(defs); out.appendChild(g);
+  let html = out.outerHTML;
+  done.forEach(id => { const e = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); html = html.replace(new RegExp(`id="${e}"`, 'g'), `id="${id}${sfx}"`).replace(new RegExp(`#${e}(?=["')\s])`, 'g'), `#${id}${sfx}`); });
+  try { const t = document.createElement('div'); t.innerHTML = html; cleanStudioMarkup(t.firstElementChild); t.firstElementChild.querySelectorAll('*').forEach(n => ['data-mf-path', 'data-spec-idx', 'data-studio-locked', 'data-layer-type', 'data-layer-label', 'data-psd-group', 'data-psd-merge', 'data-psd-name'].forEach(x => n.removeAttribute(x))); html = t.innerHTML; } catch (_) {}
+  return html.slice(0, 200000);
 }
 /* paste: the copied layer goes into this frame as it looked, at once (no AI); a frame the kit drew is made editable first */
 async function pasteOuter(c, fid) {
