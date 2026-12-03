@@ -106,9 +106,31 @@ _REF = re.compile(r"""(\b(?:src|href|xlink:href)\s*=\s*)(["'])([^"']+)\2""", re.
 _URL = re.compile(r"""url\(\s*(['"]?)([^'")]+)\1\s*\)""")
 
 
+def kit_frame(theme: str, text: str) -> dict | None:
+    """An HTML written by this channel's own kit (the skill's build: house.css + render.js + window.FRAME = {...}).
+    On its own it is blank (its stylesheet and script are the kit's, next to it), so it comes in as the kit frame it
+    describes: drawn and edited like a generated frame."""
+    import json
+    m = re.search(r"window\.FRAME\s*=\s*", text)
+    if not m or not re.search(r"""src\s*=\s*["'][^"']*render\.js""", text, re.I):
+        return None
+    if not (pathlib.Path(__file__).parent / "themes" / theme / "templates" / "render.js").exists():
+        return None
+    try:
+        fr, _ = json.JSONDecoder().raw_decode(text[m.end():])
+    except ValueError:
+        return None
+    return fr if isinstance(fr, dict) and fr.get("type") else None
+
+
 def html_frame(theme: str, name: str, text: str, files: dict[str, bytes] | None = None) -> dict:
     """A page someone made (a Claude graphic): its pictures and stylesheets from the same ZIP are written into it, so it
     stands on its own; links to the web are left as they are."""
+    kf = kit_frame(theme, text)
+    if kf is not None:
+        kf = {k: v for k, v in kf.items() if k != "id"}
+        kf["imported"] = {"name": pathlib.PurePosixPath(name).name, "kind": "kit"}
+        return kf
     files = files or {}
     folder = str(pathlib.PurePosixPath(name).parent)
 
