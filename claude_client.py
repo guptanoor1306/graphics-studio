@@ -9,6 +9,7 @@ Cost controls:
   - Output is forced through a tool schema, so there's no prose to pay for or parse.
 API key: ANTHROPIC_API_KEY in .env (loaded by app.py) or the environment.
 """
+import sentence_case
 import contextlib, json, os, pathlib, re, threading, time
 
 from spec_enrich import enrich_spec
@@ -623,6 +624,9 @@ def _system(theme_dir, ttl: str | None = None):
         role = _MF_ROLE
     else:
         role = _ROLE
+    role += ("\n\nTEXT CASE (every kit, every frame): write all on-screen text in sentence case: capitalise only the first "
+             "word and real names or acronyms (\"3 key terms in debt funds\", \"Key limitations of GIFT City funds\"), "
+             "never Title Case, even where a reference or example shows Title Case.")
     return [{"type": "text", "text": role},
             {"type": "text", "text": theme_rules(theme_dir), "cache_control": {"type": "ephemeral", "ttl": ttl} if ttl else {"type": "ephemeral"}}]
 
@@ -1406,6 +1410,7 @@ def merge_fixes(spec: dict, result: dict) -> tuple[dict, list[str]]:
         if not fid:
             continue
         fr = {**fx["frame"], "id": fid}
+        fr = sentence_case.frames([fr], only_new_from=frames[by_id[fid]] if fid in by_id else [])[0]
         if fid in by_id:
             frames[by_id[fid]] = fr
         else:
@@ -1658,7 +1663,7 @@ def frames_for_part(theme_dir: pathlib.Path, spec: dict, storyboard: str, script
             fid = f"{base}_{'bcdefghijklmnopqrstuvwxyz'[min(n - 1, 24)]}"
         f["id"] = fid
         used.add(fid)
-    return {"frames": new, "storyboard_rows": [str(x) for x in out.get("storyboard_rows") or []],
+    return {"frames": sentence_case.frames(new, script), "storyboard_rows": [str(x) for x in out.get("storyboard_rows") or []],
             "gen": out.get("gen") if isinstance(out.get("gen"), dict) else {}}
 
 
@@ -2137,7 +2142,7 @@ def _storyboard_pdf_batch_once(
     capped, added, dropped = _cap_new_pdf_frames(frames, set(done_ids), batch_size)
     return {
         "storyboard": out.get("storyboard") or "",
-        "frames": capped,
+        "frames": sentence_case.frames(capped, script),
         "spec_meta": out.get("spec_meta") or {},
         "pdf_progress": out.get("pdf_progress") or "",
         "frames_added": added,
@@ -2202,7 +2207,11 @@ def timestamp_ids(out: dict) -> dict:
 
 def storyboard(theme_dir: pathlib.Path, script: str, look: dict, notes: str = "", *,
                episode_transcript: dict | None = None) -> dict:
-    return timestamp_ids(_storyboard(theme_dir, script, look, notes, episode_transcript=episode_transcript))
+    out = timestamp_ids(_storyboard(theme_dir, script, look, notes, episode_transcript=episode_transcript))
+    sp = (out or {}).get("spec")
+    if isinstance(sp, dict) and isinstance(sp.get("frames"), list):
+        sp["frames"] = sentence_case.frames(sp["frames"], script)
+    return out
 
 
 def _storyboard(

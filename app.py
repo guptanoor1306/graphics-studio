@@ -5,6 +5,7 @@ Run:  copy .env.example to .env, set ANTHROPIC_API_KEY, then uvicorn app:app --h
 A theme = a folder in themes/ (the skill kit: SKILL.md, references/spec_format.md, templates/, assets/, scripts/build.py).
 Add a channel by dropping in another kit folder; nothing else changes.
 """
+import sentence_case
 import base64, hashlib, importlib.util, inspect, json, os, pathlib, re, sys, tempfile, threading, time, uuid, asyncio
 from urllib.parse import quote
 from dotenv import load_dotenv
@@ -2365,6 +2366,7 @@ async def edit(pid: int, fid: str, req: Request):
         raise HTTPException(502, detail="Claude sent back no frame. Try again.")
     if is_zo_theme_name(p["theme"]) or not is_mf_theme_name(p["theme"]):
         new = normalize_cards_items(new)
+    new = sentence_case.frames([new], p.get("script") or "", only_new_from=before)[0]   # new words in sentence case; the team's own stay
     spec["frames"][i] = new
     note = f"{fid}: {(ask or 'reference')[:80]}"
     (await _db_call(save, pid, who(req), note, spec=spec))

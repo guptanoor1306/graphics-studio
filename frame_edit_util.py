@@ -53,7 +53,8 @@ def finalize_reference_edit(
         after = strip_upload_assets(after, ref_src)
 
     items = list(after.get("items") or [])
-    non_scene = [it for it in items if isinstance(it, dict) and it.get("t") not in _SCENE]
+    # plain-text items (MF "points", lists) are content, never illustrations: always kept
+    non_scene = [it for it in items if not (isinstance(it, dict) and it.get("t") in _SCENE)]
     scene = [it for it in items if isinstance(it, dict) and it.get("t") in _SCENE]
 
     if not replace:
