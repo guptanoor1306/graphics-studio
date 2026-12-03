@@ -3455,7 +3455,7 @@ window.addEventListener('message',e=>{if(e.origin!==laOrigin||e.source!==window.
 /* What was made or changed here, for LA Studio's work log (Activity / Overview in the admin console). Each write
    adds one item; items made within the same moment go together with the 'changed' message LA Studio already gets:
      activity: [{type: 'graphics.made' | 'graphics.edited', how, frames, ids}]
-       graphics.made    how: storyboard-pdf (a PDF batch) | script (a storyboard from the script) | regenerate (one frame
+       graphics.made    how: storyboard-pdf (a PDF batch) | script (a storyboard from the script) | import (files imported by hand) | regenerate (one frame
                         made again); frames = how many new frames, ids = their ids
        graphics.edited  how: chat (Prompt and edit) | layer (✎ on one layer) | picture (a picture swapped in) | layout
                         (moved / resized / retyped in edit mode) | pictures (missing pictures filled) | presenter
