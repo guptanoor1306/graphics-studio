@@ -731,7 +731,7 @@ async function importFiles(files) {
   const ids = j.new_ids || []; delete j.new_ids; const skipped = j.skipped || []; delete j.skipped;
   P = j; if (ids[0]) { selectedFrameId = ids[0]; S.phSel = null; }
   S.strip = S.strip || 'strip'; render();
-  try { laPost('changed', {}).catch(() => {}); } catch (_) {}
+  try { laActivity('graphics.made', 'import', ids); laChanged(); } catch (_) {}   // LA Studio's work log: graphics made · imported
   toast(`Imported ${ids.length} graphic${ids.length === 1 ? '' : 's'}: open ${ids.length === 1 ? 'it' : 'one'} with Edit layers to group its layers${skipped.length ? ` · skipped ${skipped.length} (${skipped.slice(0, 2).join('; ')})` : ''}`);
 }
 const toAnimate = () => !!QS.get('steps') && !laSteps().includes('psd');   // LA Studio with three steps: frames go to Animate; an older one: Make Layers
