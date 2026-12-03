@@ -10,6 +10,7 @@ Cost controls:
 API key: ANTHROPIC_API_KEY in .env (loaded by app.py) or the environment.
 """
 import sentence_case
+import skill_config
 import contextlib, json, os, pathlib, re, threading, time
 
 from spec_enrich import enrich_spec
@@ -159,7 +160,13 @@ def theme_rules(theme_dir: pathlib.Path) -> str:
     for rel in rels:
         p = theme_dir / rel
         if p.exists():
-            parts.append(f"===== {rel} =====\n{p.read_text()}")
+            txt = p.read_text()
+            if rel == "assets/INDEX.md":
+                txt = skill_config.filter_index(theme_dir.name, txt)     # kit pictures switched off in Skill configuration
+            parts.append(f"===== {rel} =====\n{txt}")
+    extra = skill_config.prompt_extra(theme_dir.name)                    # pictures and house rules the team added
+    if extra:
+        parts.append(extra)
     return "\n\n".join(parts)
 
 
@@ -2552,3 +2559,18 @@ def edit_frame(
         content = msg
     return _frame_call("edit", 8000 if regenerate else 5000, tool, model=LIGHT_MODEL, system=_system(theme_dir),
                        tools=[FRAME_TOOL], tool_choice=_tool_choice(tool), messages=[{"role": "user", "content": content}])
+
+
+def describe_asset(raw: bytes, media: str, name: str) -> str:
+    """Skill configuration: a draft of the one line Claude reads to know when to use a picture ("orange folder with
+    papers: a fund, a portfolio, a document set"). The person checks it before it is saved."""
+    import base64
+    msg = (f"This picture is being added to a video-graphics kit's asset library under the name \"{name}\".\n"
+           "Write ONE line for the kit's asset index: what it shows, then a colon, then the moments it suits "
+           "(e.g. 'orange folder with papers: a fund, a portfolio, a document set'). At most 18 words, no quotes, "
+           "nothing else.")
+    r = _messages_create(label="describe-asset", max_tokens=200, model=LIGHT_MODEL, messages=[{"role": "user", "content": [
+        {"type": "image", "source": {"type": "base64", "media_type": media, "data": base64.standard_b64encode(raw).decode()}},
+        {"type": "text", "text": msg}]}])
+    txt = "".join(getattr(b, "text", "") for b in getattr(r, "content", []) or []).strip().strip('"').splitlines()
+    return (txt[0] if txt else "").strip()[:200]

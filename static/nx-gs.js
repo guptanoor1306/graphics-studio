@@ -125,7 +125,7 @@ function win({ title, sub = '', text = '', body = '', ok = 'OK', wide = false, o
   };
   const key = e => {
     if (e.key === 'Escape') { e.stopPropagation(); close(); }
-    else if (e.key === 'Enter' && !e.shiftKey && (e.target.tagName === 'INPUT' || (e.target.tagName === 'TEXTAREA' && e.target.dataset.enter))) { e.preventDefault(); go(); }
+    else if (e.key === 'Enter' && !e.shiftKey && !e.target.closest?.('[data-noenter]') && (e.target.tagName === 'INPUT' || (e.target.tagName === 'TEXTAREA' && e.target.dataset.enter))) { e.preventDefault(); go(); }
   };
   document.addEventListener('keydown', key, true);
   m.querySelector('[data-x]').onclick = () => close();
@@ -326,10 +326,12 @@ function renderChannel() {
   else if (vs.length && !filtered.length) empty = `<div class="nx-empty"><b>No videos match these filters</b><button class="nx-btn ghost" data-clearf>Clear filters</button></div>`;
   else empty = `<div class="nx-empty"><b>No videos in ${E(where)} yet</b>Make one from a script, a voice-over or a storyboard.<button class="nx-btn primary" data-new>${I('plus')}New</button></div>`;
   m.innerHTML = `<div class="nx-top"><div class="nx-crumb"><button data-home>Graphics</button>${I('chev')}<span class="nx-mark">${LOGO[c.id]}</span><b>${c.name}</b></div>${searchHTML()}</div>
-    <div class="nx-box${S.picked.size ? ' selmode' : ''}"><div class="nx-chrow">${tabs}<div class="nx-pright">${filterBtn()}${viewSwitch()}${kits.some(k => TK_THEMES.includes(k)) ? `<button class="nx-btn ghost lg" data-toolkit="${TK_THEMES.includes(S.kit) ? S.kit : ''}" data-tip="${TK_THEMES.includes(S.kit) ? `Ready-made frames for ${E(kitName(S.kit))} videos` : 'Ready-made frames for this channel’s videos'}">${I('frames')}Toolkit<svg class="i" viewBox="0 0 16 16">${IC.chev}</svg></button>` : ''}<button class="nx-btn primary lg" data-new>${I('plus')}New</button></div></div>
+    <div class="nx-box${S.picked.size ? ' selmode' : ''}"><div class="nx-chrow">${tabs}<div class="nx-pright">${filterBtn()}${viewSwitch()}${kits.some(k => TK_THEMES.includes(k)) ? `<button class="nx-btn ghost lg" data-toolkit="${TK_THEMES.includes(S.kit) ? S.kit : ''}" data-tip="${TK_THEMES.includes(S.kit) ? `Ready-made frames for ${E(kitName(S.kit))} videos` : 'Ready-made frames for this channel’s videos'}">${I('frames')}Toolkit<svg class="i" viewBox="0 0 16 16">${IC.chev}</svg></button>` : ''}${skillKitOf(c) ? `<button class="nx-btn ghost lg" data-skill="${skillKitOf(c)}" data-tip="Pictures and house rules of the ${E(kitName(skillKitOf(c)))} skill">${I('gear')}Skill</button>` : ''}<button class="nx-btn primary lg" data-new>${I('plus')}New</button></div></div>
     ${loading ? skeleton() : videosBlock(filtered, { showKit: multi && !S.kit, emptyHTML: empty })}</div>`;
   bindList(m, filtered);
 }
+/* the kit whose Skill configuration this channel page opens: the kit tab picked, or the channel's one kit that has it */
+function skillKitOf(c) { const ks = kitsOf(c).filter(k => SKILL_KITS.includes(k)); return S.kit ? (SKILL_KITS.includes(S.kit) ? S.kit : '') : ks.length === 1 ? ks[0] : ''; }
 function bindList(m, vs) {
   bindSearch();
   m.onclick = e => {
@@ -340,6 +342,7 @@ function bindList(m, vs) {
     if (t.closest('[data-new]')) return newVideo();
     const tkb = t.closest('[data-toolkit]'); if (tkb) return toolkitMenu(tkb, tkb.dataset.toolkit ? [tkb.dataset.toolkit] : kitsOf(chById(S.ch)).filter(k => TK_THEMES.includes(k)));
     if (t.closest('[data-cost]')) return costWin();
+    const skb = t.closest('[data-skill]'); if (skb) return skillWin(skb.dataset.skill);
     if (t.closest('[data-clearq]')) { S.q = ''; return renderList(); }
     if (t.closest('[data-clearf]')) { S.fst.clear(); S.fpj = 'any'; return renderList(); }
     const kit = t.closest('[data-kit]'); if (kit) { S.kit = kit.dataset.kit; S.picked.clear(); return renderList(); }
@@ -448,6 +451,89 @@ async function costWin(days = 30, showCfg = false) {
       toast({ check: 'Layout fixes: off (the check lists problems; fix with Edit with AI)', on: 'Layout fixes: Claude fixes flagged frames, 1 pass', off: 'Layout fixes: Claude looks at every frame, 2 passes' }[s.dataset.v] || 'Saved');
     }
   };
+}
+
+/* ---------------- Skill configuration: a kit's pictures and rules, what the team added, and who changed what ---------------- */
+const SKILL_KITS = ['varsity-mf-graphics'];
+const SKILL_CATS = [['illus', 'Illustration'], ['ui', 'Icon or UI'], ['decor', 'Decoration'], ['bg', 'Background'], ['', 'Other']];
+const agoTs = ts => { const s = Math.max(0, Date.now() / 1000 - (ts || 0)); return s < 60 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : s < 86400 * 30 ? `${Math.round(s / 86400)} days ago` : new Date(ts * 1000).toLocaleDateString(); };
+async function skillWin(theme, tab = 'pics') {
+  let v; try { v = await api('/api/skill/' + encodeURIComponent(theme)); } catch (e) { return toast(e.message || String(e), { err: true }); }
+  if (!v.enabled) return toast('Skill configuration is not on for this channel yet', { err: true });
+  let add = null, q = '';                                     // the picture being added: { file, url, name, use, cat, busy }
+  const w = win({ title: `Skill configuration · ${kitLabel(theme)}`, ok: 'Done', wide: true, body: '<div class="nx-sk" data-noenter></div>', onOk: () => {} });
+  const wn = w.el.querySelector('.nx-win'); wn.classList.add('nx-skwin');
+  const host = w.el.querySelector('.nx-sk');
+  const tog = (on, attr) => `<button class="nx-sktog${on ? ' on' : ''}" ${attr} role="switch" aria-checked="${on}" data-tip="${on ? 'On: Claude uses it. Click to switch off' : 'Off: Claude does not use it. Click to switch on'}"><i></i></button>`;
+  const by = r => `<small class="nx-skby">${E(r.author || 'Someone')} · ${agoTs(r.created)}</small>`;
+  const match = (...t) => !q || t.join(' ').toLowerCase().includes(q);
+  const pic = (url, size) => `<span class="nx-skth"><img loading="lazy" src="${E(url)}" alt="" onerror="this.parentElement.classList.add('none')"></span>`;
+  const addForm = () => !add ? `<button class="nx-btn primary sm" data-skadd>${I('plus')}Add a picture</button>` : `
+    <div class="nx-skform">
+      <label class="nx-skdrop${add.url ? ' has' : ''}" data-skpick>${add.url ? `<img src="${add.url}" alt="">` : `${I('upload')}<b>Choose or drop a picture</b><small>PNG, JPG, WEBP or SVG</small>`}</label>
+      <div class="nx-skf">
+        <label><span>Name</span><input class="nx-field" data-skname placeholder="e.g. Bond certificate" value="${E(add.name || '')}"></label>
+        <label><span>Use for <em>${add.busy ? '<span class="nx-spin"></span> Claude is writing a first draft…' : 'Claude reads this to know when to use it'}</em></span><textarea class="nx-field" rows="2" data-skuse placeholder="what it shows: the moments it suits">${E(add.use || '')}</textarea></label>
+        <label><span>Kind</span><div class="nx-seg nx-cseg" role="group">${SKILL_CATS.map(([k, l]) => `<button type="button" class="${(add.cat ?? 'illus') === k ? 'on' : ''}" data-skcat="${k}">${l}</button>`).join('')}</div></label>
+        <div class="nx-skfb"><button class="nx-btn ghost sm" data-skcancel>Cancel</button><button class="nx-btn primary sm" data-sksave ${add.file && !add.busy ? '' : 'disabled'}>Add to the skill</button></div>
+      </div></div>`;
+  const panePics = () => {
+    const mine = v.added.filter(r => match(r.name, r.body)), kit = v.kit.filter(a => match(a.path, a.use));
+    return `<div class="nx-skbar">${addForm()}<span class="nx-sp"></span><input class="nx-field nx-sksearch" data-skq placeholder="Search pictures" value="${E(q)}"></div>
+      <div class="nx-lab">Added by the team <span class="nx-skn">${v.added.length}</span></div>
+      ${mine.length ? `<div class="nx-skgrid">${mine.map(r => `<div class="nx-skcard${r.on ? '' : ' off'}">${pic(r.url)}<div class="tx"><b>${E(r.name)}</b><p>${E(r.body)}</p>${by(r)}</div><div class="ac">${tog(r.on, `data-skon="${r.id}"`)}<button class="nx-ib sm" data-skdel="${r.id}" aria-label="Remove" data-tip="Remove from the skill">${I('trash')}</button></div></div>`).join('')}</div>`
+        : `<p class="nx-skempty">${q ? 'No added picture matches.' : 'Nothing added yet. Pictures you add here are used in new frames and in Prompt, like the kit’s own.'}</p>`}
+      <div class="nx-lab" style="margin-top:22px">In the kit <span class="nx-skn">${v.kit.length}</span></div>
+      <div class="nx-skgrid">${kit.map(a => `<div class="nx-skcard${a.on ? '' : ' off'}">${pic(a.url)}<div class="tx"><b>${E(a.path.split('/').pop().replace(/\.[^.]+$/, '').replace(/_/g, ' '))}</b><p>${E(a.use.replace(/\*\*/g, ''))}</p><small class="nx-skby">${E(a.size)} · ${E(a.cat || 'kit')}</small></div><div class="ac">${tog(a.on, `data-skkit="${E(a.path)}"`)}</div></div>`).join('')}</div>`;
+  };
+  const paneRules = () => `
+    <div class="nx-skrule-add"><textarea class="nx-field" rows="2" data-skrule placeholder="A rule for every new frame, e.g. Definition frames always use the coin pill"></textarea><button class="nx-btn primary sm" data-skruleadd>Add rule</button></div>
+    <div class="nx-lab">House rules <span class="nx-skn">${v.rules.length}</span><small> · they come after the skill and win where they disagree</small></div>
+    ${v.rules.length ? `<div class="nx-skrules">${v.rules.map(r => `<div class="nx-skr${r.on ? '' : ' off'}"><div class="tx"><p data-skedit="${r.id}" title="Click to change">${E(r.body)}</p>${by(r)}</div>${tog(r.on, `data-skon="${r.id}"`)}<button class="nx-ib sm" data-skdel="${r.id}" aria-label="Remove" data-tip="Remove this rule">${I('trash')}</button></div>`).join('')}</div>`
+      : '<p class="nx-skempty">No house rules yet.</p>'}
+    <div class="nx-lab" style="margin-top:22px">From the skill <small> · read only: what Claude follows for this kit today</small></div>
+    <div class="nx-skfiles">${v.skill.map((f, i) => `<details class="nx-skfile"><summary><b>${E(f.file)}</b><small>${E((f.text.match(/^#+\s*(.+)$/m) || [, ''])[1])} · ${f.text.split('\n').length} lines</small></summary><pre>${E(f.text)}</pre></details>`).join('')}</div>`;
+  const paneLog = () => v.log.length ? `<table class="nx-ctab nx-sklog"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Detail</th></tr></thead><tbody>${v.log.map(l => `<tr><td>${agoTs(l.ts)}</td><td>${E(l.author)}</td><td>${E(l.action)}</td><td>${E(l.detail || '')}</td></tr>`).join('')}</tbody></table>`
+    : '<p class="nx-skempty">No changes yet. Every picture or rule added, changed, switched off or removed shows here with who did it.</p>';
+  const draw = () => { host.innerHTML = `<div class="nx-ctabs" role="tablist">${[['pics', `Pictures`], ['rules', 'Rules'], ['log', 'Changes']].map(([k, l]) => `<button role="tab" class="${tab === k ? 'on' : ''}" data-sktab="${k}" aria-selected="${tab === k}">${l}</button>`).join('')}</div>
+    <div class="nx-cpane">${tab === 'pics' ? panePics() : tab === 'rules' ? paneRules() : paneLog()}</div>`; };
+  const save = async (url, opt, msg) => { try { const r = await api(url, opt); v = r.view || v; draw(); if (msg) toast(msg); return r; } catch (e) { toast(e.message || String(e), { err: true }); } };
+  const base = '/api/skill/' + encodeURIComponent(theme);
+  const takeFile = async f => { if (!f || !/\.(png|jpe?g|webp|svg)$/i.test(f.name)) return toast('Choose a PNG, JPG, WEBP or SVG', { err: true });
+    if (add.url) URL.revokeObjectURL(add.url);
+    add.file = f; add.url = URL.createObjectURL(f); if (!add.name) add.name = f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim(); add.busy = !add.use; draw();
+    if (add.use) return;
+    const fd = new FormData(); fd.append('file', f); fd.append('name', add.name);
+    try { const r = await fetch(base + '/describe', { method: 'POST', body: fd }); const j = await r.json().catch(() => ({})); if (add && add.file === f && !add.use) add.use = j.use || ''; } catch (_) {}
+    if (add && add.file === f) { add.busy = false; draw(); } };
+  host.addEventListener('input', e => { if (e.target.matches('[data-skname]')) add.name = e.target.value; if (e.target.matches('[data-skuse]')) add.use = e.target.value;
+    if (e.target.matches('[data-skq]')) { q = e.target.value.trim().toLowerCase(); const at = e.target.selectionStart; draw(); const n = host.querySelector('[data-skq]'); n.focus(); n.setSelectionRange(at, at); } });
+  host.addEventListener('dragover', e => { if (add && [...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); e.stopPropagation(); } });
+  host.addEventListener('drop', e => { if (!add || !e.dataTransfer?.files?.length) return; e.preventDefault(); e.stopPropagation(); takeFile(e.dataTransfer.files[0]); });
+  host.addEventListener('click', async e => {
+    const t = e.target;
+    const tb = t.closest('[data-sktab]'); if (tb) { tab = tb.dataset.sktab; return draw(); }
+    if (t.closest('[data-skadd]')) { add = { cat: 'illus' }; return draw(); }
+    if (t.closest('[data-skcancel]')) { if (add?.url) URL.revokeObjectURL(add.url); add = null; return draw(); }
+    if (t.closest('[data-skpick]')) { e.preventDefault(); const f = await pickFiles('.png,.jpg,.jpeg,.webp,.svg,image/*', false); return takeFile(f[0]); }
+    const c = t.closest('[data-skcat]'); if (c) { add.cat = c.dataset.skcat; return draw(); }
+    if (t.closest('[data-sksave]')) {
+      if (!add.name?.trim() || !add.use?.trim()) return toast('Give it a name and say what it is for', { err: true });
+      const fd = new FormData(); fd.append('file', add.file); fd.append('name', add.name.trim()); fd.append('use', add.use.trim()); fd.append('cat', add.cat || '');
+      const r = await fetch(base + '/assets', { method: 'POST', body: fd }); const j = await r.json().catch(() => ({}));
+      if (!r.ok) return toast(j.detail || 'Could not add it', { err: true });
+      URL.revokeObjectURL(add.url); add = null; v = j.view; draw(); return toast('Added: new frames and Prompt can use it now');
+    }
+    const on = t.closest('[data-skon]'); if (on) return save(`${base}/items/${on.dataset.skon}`, { method: 'PATCH', body: JSON.stringify({ on: !on.classList.contains('on') }) });
+    const kp = t.closest('[data-skkit]'); if (kp) return save(`${base}/kit-picture`, { method: 'POST', body: JSON.stringify({ path: kp.dataset.skkit, on: !kp.classList.contains('on') }) }, kp.classList.contains('on') ? 'Switched off: Claude stops using it in new frames' : 'Switched on again');
+    const dl = t.closest('[data-skdel]'); if (dl) return save(`${base}/items/${dl.dataset.skdel}`, { method: 'DELETE' }, 'Removed from the skill');
+    if (t.closest('[data-skruleadd]')) { const ta = host.querySelector('[data-skrule]'); const text = ta.value.trim(); if (!text) return ta.focus(); return save(`${base}/rules`, { method: 'POST', body: JSON.stringify({ text }) }, 'Rule added: it applies to new frames and Prompt'); }
+    const ed = t.closest('[data-skedit]'); if (ed && !ed.querySelector('textarea')) {
+      const old = ed.textContent, ta = document.createElement('textarea'); ta.className = 'nx-field'; ta.rows = 2; ta.value = old; ed.textContent = ''; ed.appendChild(ta); ta.focus();
+      ta.onblur = () => { const nv = ta.value.trim(); if (nv && nv !== old) save(`${base}/items/${ed.dataset.skedit}`, { method: 'PATCH', body: JSON.stringify({ body: nv }) }, 'Rule changed'); else draw(); };
+    }
+  });
+  draw();
 }
 
 /* ---------------- windows (B7, B8) ---------------- */
@@ -781,6 +867,7 @@ function videoMenu(btn) {
     items.push({ label: 'Check the layout', icon: 'check', run: checkLayout });
   }
   if (EMBED && laOrigin && !inProject()) items.push({ label: 'Add to project', icon: 'folder', run: async () => { await loadList(); addToProject((S.list || []).find(v => v.id === P.id) || { id: P.id, name: P.name, theme: P.theme }); } });
+  if (SKILL_KITS.includes(P.theme)) items.push({ label: 'Skill configuration', icon: 'gear', run: () => skillWin(P.theme) });
   items.push('-', { label: 'Delete video', icon: 'trash', red: true, run: () => delVideos([P.id]) });
   menu(btn, items);
 }
