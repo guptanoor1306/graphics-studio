@@ -1004,3 +1004,4 @@ body.nx .nx-fl textarea{border:1px solid var(--line);border-radius:10px;padding:
 
 .nx-cpane[data-pane="cfg"] .nx-cfg{border:0;background:none;padding:0;margin:0}
 .nx-ctabs button[data-ctab="cfg"]{margin-left:auto}
+.nx-fselbar .nx-fdel{color:#FF3B30}.nx-fselbar .nx-fdel svg{width:14px;height:14px}

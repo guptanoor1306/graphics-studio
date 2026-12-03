@@ -2474,6 +2474,47 @@ async def presenter_set(pid: int, req: Request, slot: str = Form(...), file: Upl
     return {"slots": presenter.summary(p["theme"], p.get("spec"), effective_look(p)), "project": p}
 
 
+@app.post("/api/projects/{pid}/frames/delete")
+async def frames_delete(pid: int, req: Request):
+    """Delete frames (one or several picked). Returns them with their places so Undo can put them back."""
+    b = await req.json()
+    ids = {str(x) for x in (b.get("ids") or [])}
+    if not ids:
+        raise HTTPException(400, "Pick a frame to delete.")
+    p = await _db_call(load, pid)
+    spec = dict(p.get("spec") or {})
+    frames = list(spec.get("frames") or [])
+    gone = [{"i": i, "frame": f} for i, f in enumerate(frames) if isinstance(f, dict) and str(f.get("id")) in ids]
+    if not gone:
+        raise HTTPException(404, "That frame is not in this video any more.")
+    spec["frames"] = [f for f in frames if not (isinstance(f, dict) and str(f.get("id")) in ids)]
+    names = ", ".join(str(g["frame"].get("id")) for g in gone[:6]) + ("…" if len(gone) > 6 else "")
+    await _db_call(save, pid, who(req), f"deleted {len(gone)} frame{'s' if len(gone) != 1 else ''}: {names}", spec=spec)
+    return {"deleted": gone, "project": await _db_call(load, pid)}
+
+
+@app.post("/api/projects/{pid}/frames/restore")
+async def frames_restore(pid: int, req: Request):
+    """Undo a delete: the frames go back where they were (a frame with that id already there is left as it is)."""
+    b = await req.json()
+    p = await _db_call(load, pid)
+    spec = dict(p.get("spec") or {})
+    frames = list(spec.get("frames") or [])
+    have = {str(f.get("id")) for f in frames if isinstance(f, dict)}
+    back = 0
+    for g in sorted((b.get("deleted") or []), key=lambda g: int(g.get("i") or 0)):
+        f = g.get("frame") if isinstance(g, dict) else None
+        if not isinstance(f, dict) or str(f.get("id")) in have:
+            continue
+        frames.insert(min(max(0, int(g.get("i") or 0)), len(frames)), f)
+        have.add(str(f.get("id")))
+        back += 1
+    spec["frames"] = frames
+    if back:
+        await _db_call(save, pid, who(req), f"put back {back} deleted frame{'s' if back != 1 else ''}", spec=spec)
+    return {"restored": back, "project": await _db_call(load, pid)}
+
+
 @app.delete("/api/projects/{pid}/frames/{fid}/anchor")
 async def frame_anchor_reset(pid: int, fid: str, req: Request):
     """This frame goes back to the video's presenter photo."""

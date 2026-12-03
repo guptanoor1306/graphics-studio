@@ -541,6 +541,25 @@ async function addToProject(v) {
 }
 /* Delete is instant with Undo: the video leaves the list at once and is deleted on the server when the toast ends. */
 const pendingDel = new Map();
+/* Delete frames: gone at once, with Undo in the toast (they go back in their places). */
+async function delFrames(ids) {
+  ids = ids.filter(Boolean); if (!ids.length || !P) return;
+  if (genFor(P.id)) return toast('Frames are being made for this video. Delete when they are ready.', { err: true });
+  const pid = P.id, its = items(), at = its.findIndex(x => x.f && ids.includes(String(x.f.id)));
+  let r; try { r = await api(`/api/projects/${pid}/frames/delete`, { method: 'POST', body: JSON.stringify({ ids }) }); }
+  catch (e) { return toast(e.message || String(e), { err: true }); }
+  if (P?.id !== pid) return;
+  P = r.project; P.look = normLook(P.look); S.fsel = new Set();
+  const left = studioFrames(); selectedFrameId = left.length ? String((left[Math.min(Math.max(0, at), left.length - 1)] || left[0]).id) : null; S.phSel = null;
+  render(); if (EMBED) laPost('changed', {}).catch(() => {});
+  const n = r.deleted.length;
+  toast(n === 1 ? 'Frame deleted' : `${n} frames deleted`, { undo: async () => {
+    try { const b = await api(`/api/projects/${pid}/frames/restore`, { method: 'POST', body: JSON.stringify({ deleted: r.deleted }) });
+      if (P?.id === pid) { P = b.project; P.look = normLook(P.look); selectedFrameId = String(r.deleted[0].frame.id); S.phSel = null; render(); }
+      if (EMBED) laPost('changed', {}).catch(() => {}); }
+    catch (e) { toast(e.message || String(e), { err: true }); } } });
+}
+
 function delVideos(ids) {
   ids = ids.filter(Boolean); if (!ids.length) return;
   const names = ids.map(id => (S.list || []).find(v => v.id === id)?.name || (P && P.id === id ? P.name : 'Video'));
@@ -1194,7 +1213,7 @@ function framesView() {
   const ver = id => frameVer[id] || 0;
   const ids = new Set(studioFrames().map(f => String(f.id)));
   const fsel = S.fsel = new Set([...(S.fsel || [])].filter(id => ids.has(id)));   // frames picked with ⌘ / ⇧ click (sent or exported together)
-  const fselBar = () => fsel.size ? `<div class="nx-fselbar"><b>${fsel.size} frame${fsel.size === 1 ? '' : 's'} picked</b><span class="nx-sp"></span>${EMBED ? `<button class="nx-btn primary sm" data-fsend>${toAnimate() ? `Send ${fsel.size} to Animate` : `Make layers of ${fsel.size}`}</button>` : ''}<button class="nx-ib" data-fselx aria-label="Clear" data-tip="Clear the picked frames">${I('x')}</button></div>` : '';
+  const fselBar = () => fsel.size ? `<div class="nx-fselbar"><b>${fsel.size} frame${fsel.size === 1 ? '' : 's'} picked</b><span class="nx-sp"></span>${EMBED ? `<button class="nx-btn primary sm" data-fsend>${toAnimate() ? `Send ${fsel.size} to Animate` : `Make layers of ${fsel.size}`}</button>` : ''}<button class="nx-btn ghost sm nx-fdel" data-fdel data-tip="Delete the picked frames">${I('trash')}Delete</button><button class="nx-ib" data-fselx aria-label="Clear" data-tip="Clear the picked frames">${I('x')}</button></div>` : '';
   const thumb = (x, w = 320) => x.f ? `<img loading="lazy" alt="" src="${thumbUrl(P.id, x.f.id, ver(x.f.id) + '_' + Math.round(P.updated_at || 0), w)}" onerror="this.style.visibility='hidden'">` : '';
   const grp = (g, i) => { if (g.x.todo) return tkTodoHTML(g); if (G.tk) i = its.indexOf(g.x); const x = g.x, on = i === si; return `<div class="nx-grp${on ? ' on' : ''}${x.ph ? ' todo' : ''}${x.f?.tk_from ? ' nx-tkf' : ''}" data-pick="${i}"><div class="nx-gh"><span class="nx-gth${x.ph ? ' nx-shim' : ''}">${thumb(x, 160)}</span><b>Frame ${x.i + 1}</b>${x.ph ? '<span class="nx-gt dash">To generate</span>' : `<span class="nx-gt">${E(frameType(x.f))}</span>`}</div>${g.lines.map(l => `<p class="nx-ln"><time>${l.t != null ? mmss(l.t) : ''}</time><span>${E(l.text)}</span></p>`).join('')}</div>`; };
   const pdfRow = pdfOn() ? `<div class="nx-src"><span class="nx-pdfic">${PDFIC}</span><div class="tx"><b>${E((P.storyboard_pdf_name || P.look?.storyboard_pdf_name || 'Storyboard').replace(/\.pdf$/i, ''))}</b><small>Storyboard PDF</small></div><button class="nx-ib" data-repdf data-tip="Replace the storyboard PDF" class="tip-l">${I('pencil')}</button></div>` : '';
@@ -1203,7 +1222,7 @@ function framesView() {
   const bigInner = !cur ? '' : cur.ph ? (genFor(P.id) ? `<div class="nx-ph0 nx-loading"><span class="nx-spin" aria-hidden="true"></span><b id="nxGenHead">${S.gen.kind === 'script' && !S.gen.written ? 'Writing the storyboard…' : `Making frame ${cur.i + 1}…`}</b><span id="nxGenMsg">${E(S.gen.msg || '')}</span><small>This can take a few minutes. You can keep working; frames appear here as they are ready.</small><button class="nx-btn ghost" data-stopgen style="margin-top:6px">${I('x')}Stop generating</button></div>` : `<div class="nx-ph0"><b>This frame isn't generated yet</b>Click <i>Generate next 10 frames</i> below to see it here.</div>`) : `<iframe id="nxBigFr" title="Frame ${cur.i + 1}" src="/preview/${P.id}/${encodeURIComponent(cur.f.id)}?v=${ver(cur.f.id)}"></iframe>`;
   const stage = S.strip === 'grid'
     ? `<div class="nx-allg">${its.map((x, i) => `<div class="nx-gcard${i === si ? ' on' : ''}${x.f && fsel.has(String(x.f.id)) ? ' sel' : ''}" data-pick="${i}" role="button" tabindex="0"${x.f ? ` data-fid="${E(x.f.id)}"` : ''}${x.f?.imported ? ` draggable="true" data-fmove="${E(x.f.id)}" data-tip="Drag to move it among the frames"` : ''}><span class="im${x.ph ? ' nx-shim' : ''}">${thumb(x)}${x.f?.imported ? `<span class="nx-impb">${I('imported')}Imported</span>` : ''}${x.f ? `<span class="nx-gck" aria-hidden="true">${I('check')}</span><button class="nx-gopen" data-gopen="${i}" data-tip="Edit layers of this frame (or double-click it)">${I('pencil')}Edit</button>` : ''}</span><span><b>Frame ${x.i + 1}</b> · ${x.f ? E(frameType(x.f)) : 'To generate'}</span></div>`).join('')}</div>${fselBar()}`
-    : `<div class="nx-bigw" id="nxBigW"><div class="nx-col"><div class="nx-tools" id="nxTools"><button class="nx-ib" id="nxUndo" data-undo data-tip="Undo">${I('undo')}</button><button class="nx-ib" id="nxRedo" data-redo data-tip="Redo">${I('redo')}</button><span class="sep"></span><button class="nx-btn dark" data-edit ${cur?.f ? '' : 'disabled'} data-tip="${E(editTip())}">${I('pencil')}Edit layers</button><span class="sep"></span><button class="nx-ib" data-zoom="-1" data-tip="Zoom out">${I('minus')}</button><button class="fit" data-zoom="0" data-tip="Fit the frame">Fit</button><button class="nx-ib" data-zoom="1" data-tip="Zoom in">${I('plus')}</button></div>
+    : `<div class="nx-bigw" id="nxBigW"><div class="nx-col"><div class="nx-tools" id="nxTools"><button class="nx-ib" id="nxUndo" data-undo data-tip="Undo">${I('undo')}</button><button class="nx-ib" id="nxRedo" data-redo data-tip="Redo">${I('redo')}</button><span class="sep"></span><button class="nx-btn dark" data-edit ${cur?.f ? '' : 'disabled'} data-tip="${E(editTip())}">${I('pencil')}Edit layers</button><button class="nx-ib" data-fdel1 ${cur?.f ? '' : 'disabled'} aria-label="Delete" data-tip="${fsel.size > 1 ? `Delete the ${fsel.size} picked frames` : 'Delete this frame'}">${I('trash')}</button><span class="sep"></span><button class="nx-ib" data-zoom="-1" data-tip="Zoom out">${I('minus')}</button><button class="fit" data-zoom="0" data-tip="Fit the frame">Fit</button><button class="nx-ib" data-zoom="1" data-tip="Zoom in">${I('plus')}</button></div>
        ${S.banner ? `<div class="nx-banner ${S.banner.cls}">${E(S.banner.text)}</div>` : ''}
        <div class="nx-big" id="nxBig">${bigInner}</div><div class="nx-cap" id="nxCap">${cap}</div></div></div>
        <button class="nx-nav l" data-step="-1" ${si > 0 ? '' : 'disabled'} aria-label="Previous frame" data-tip="Previous frame">${I('back')}</button><button class="nx-nav r" data-step="1" ${si < its.length - 1 ? '' : 'disabled'} aria-label="Next frame" data-tip="Next frame">${I('chev')}</button>`;
@@ -1231,6 +1250,8 @@ function framesView() {
     const tex = t.closest('[data-tkexp]'); if (tex) { const a = +tex.dataset.tkexp; if (tkOpen.has(a)) tkOpen.delete(a); else tkOpen.add(a); return render(); }
     const go = t.closest('[data-gopen]'); if (go) { const x = its[+go.dataset.gopen]; return x?.f && openEditMode(x.f.id); }
     if (t.closest('[data-fselx]')) { S.fsel = new Set(); return render(); }
+    if (t.closest('[data-fdel]')) return delFrames([...fsel]);
+    if (t.closest('[data-fdel1]')) return delFrames(fsel.size > 1 ? [...fsel] : cur?.f ? [String(cur.f.id)] : []);
     if (t.closest('[data-fsend]')) return makeLayers(studioFrames().map(f => String(f.id)).filter(id => fsel.has(id)));
     if (t.closest('[data-partgen]')) return partWin('');
     if (t.closest('#nxLines') && String(getSelection() || '').trim().length >= 12) return;   // selecting lines (to make frames for them), not picking a frame
