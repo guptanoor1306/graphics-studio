@@ -2474,6 +2474,128 @@ async def presenter_set(pid: int, req: Request, slot: str = Form(...), file: Upl
     return {"slots": presenter.summary(p["theme"], p.get("spec"), effective_look(p)), "project": p}
 
 
+# ------------------------------------------------------------------ Skill configuration (pictures + house rules, logged)
+def _skill_theme(theme: str) -> str:
+    import skill_config
+    if not skill_config.enabled(theme):
+        raise HTTPException(404, "Skill configuration is not on for this channel yet.")
+    return theme
+
+
+def _skill_picture(raw: bytes, filename: str) -> tuple[bytes, str, str, str]:
+    """(bytes, ext, media type, "WxH") for a picture added to a skill: PNG (transparency kept) or the SVG as it is."""
+    from PIL import Image
+    import io
+    if filename.lower().endswith(".svg") or raw.lstrip()[:5] in (b"<?xml", b"<svg "):
+        m = re.search(rb'viewBox="[\d.\s-]*?([\d.]+)\s+([\d.]+)"', raw)
+        return raw, "svg", "image/svg+xml", (f"{int(float(m.group(1)))}x{int(float(m.group(2)))}" if m else "")
+    try:
+        img = Image.open(io.BytesIO(raw)); img.load()
+    except Exception:
+        raise HTTPException(400, "That file is not a picture (PNG, JPG, WEBP or SVG).")
+    if img.mode not in ("RGB", "RGBA"):
+        img = img.convert("RGBA")
+    img.thumbnail((2400, 2400), Image.LANCZOS)
+    out = io.BytesIO(); img.save(out, "PNG", optimize=True)
+    return out.getvalue(), "png", "image/png", f"{img.width}x{img.height}"
+
+
+@app.get("/api/skill/{theme}")
+async def skill_view(theme: str):
+    import skill_config
+    return await asyncio.to_thread(skill_config.view, theme)
+
+
+@app.post("/api/skill/{theme}/describe")
+async def skill_describe(theme: str, req: Request):
+    """A draft "use for" line for a picture (the person checks it before adding)."""
+    _skill_theme(theme)
+    form = await req.form()
+    up = form.get("file")
+    raw = await up.read() if up and getattr(up, "filename", None) else b""
+    if not raw:
+        raise HTTPException(400, "no picture")
+    data, ext, media, _ = _skill_picture(raw, up.filename)
+    if ext == "svg":
+        try:
+            import cairosvg
+            data, media = cairosvg.svg2png(bytestring=data, output_width=800), "image/png"
+        except Exception:
+            return {"use": ""}
+    try:
+        return {"use": await asyncio.to_thread(claude_client.describe_asset, data, media, str(form.get("name") or up.filename))}
+    except Exception as e:
+        print(f"skill describe: {e}", flush=True)
+        return {"use": ""}
+
+
+@app.post("/api/skill/{theme}/assets")
+async def skill_add_asset(theme: str, req: Request):
+    import skill_config, asset_gen
+    _skill_theme(theme)
+    form = await req.form()
+    up = form.get("file")
+    raw = await up.read() if up and getattr(up, "filename", None) else b""
+    name, use = str(form.get("name") or "").strip(), str(form.get("use") or "").strip()
+    if not raw:
+        raise HTTPException(400, "Choose a picture.")
+    if not name or not use:
+        raise HTTPException(400, "Give the picture a name and say what it is for.")
+    data, ext, _, size = _skill_picture(raw, up.filename)
+    path = await asyncio.to_thread(asset_gen.store, theme, f"skill:{name}:{uuid.uuid4().hex[:6]}", data, ext, "skill-config")
+    row = await asyncio.to_thread(skill_config.add_item, theme, who(req), "asset", name, use, path, str(form.get("cat") or ""), size)
+    return {"item": row, "view": await asyncio.to_thread(skill_config.view, theme)}
+
+
+@app.post("/api/skill/{theme}/rules")
+async def skill_add_rule(theme: str, req: Request):
+    import skill_config
+    _skill_theme(theme)
+    b = await req.json()
+    text = str(b.get("text") or "").strip()
+    if not text:
+        raise HTTPException(400, "Write the rule first.")
+    await asyncio.to_thread(skill_config.add_item, theme, who(req), "rule", "", text[:1000])
+    return {"view": await asyncio.to_thread(skill_config.view, theme)}
+
+
+@app.patch("/api/skill/{theme}/items/{iid}")
+async def skill_update(theme: str, iid: str, req: Request):
+    import skill_config
+    _skill_theme(theme)
+    b = await req.json()
+    ch = {k: b[k] for k in ("on", "name", "body", "cat") if k in b}
+    try:
+        await asyncio.to_thread(skill_config.update_item, theme, iid, who(req), ch)
+    except KeyError:
+        raise HTTPException(404, "That was removed.")
+    return {"view": await asyncio.to_thread(skill_config.view, theme)}
+
+
+@app.delete("/api/skill/{theme}/items/{iid}")
+async def skill_delete(theme: str, iid: str, req: Request):
+    import skill_config
+    _skill_theme(theme)
+    try:
+        await asyncio.to_thread(skill_config.delete_item, theme, iid, who(req))
+    except KeyError:
+        raise HTTPException(404, "That was removed.")
+    return {"view": await asyncio.to_thread(skill_config.view, theme)}
+
+
+@app.post("/api/skill/{theme}/kit-picture")
+async def skill_kit_picture(theme: str, req: Request):
+    """A kit picture switched off (Claude stops using it) or on again."""
+    import skill_config
+    _skill_theme(theme)
+    b = await req.json()
+    path = str(b.get("path") or "")
+    if path not in {a["path"] for a in skill_config.builtin_assets(theme)}:
+        raise HTTPException(404, "Not one of this kit's pictures.")
+    await asyncio.to_thread(skill_config.set_builtin, theme, path, bool(b.get("on")), who(req))
+    return {"view": await asyncio.to_thread(skill_config.view, theme)}
+
+
 @app.post("/api/projects/{pid}/frames/delete")
 async def frames_delete(pid: int, req: Request):
     """Delete frames (one or several picked). Returns them with their places so Undo can put them back."""
