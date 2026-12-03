@@ -380,7 +380,7 @@ MF_OVERLAY_TYPES = frozenset({"ribbon", "definition", "anchor"})
 
 def frame_wants_overlay(theme: str, frame: dict) -> bool:
     """True = full frame (skip html_overlay); False = anchor-style (emit overlay export)."""
-    if frame.get("imported"):
+    if frame.get("imported") and frame.get("page"):
         return True          # an imported graphic is drawn as it is (a see-through page stays see-through)
     if theme == "zero1-reel-graphics":
         return frame.get("type") in {"ost", "anchor"}
@@ -2177,7 +2177,7 @@ async def import_graphics(pid: int, req: Request):
         while f"imp{n}" in have:
             n += 1
         fid = f"imp{n}"; have.add(fid); ids.append(fid)
-        fr.update({"id": fid, "type": "imported", "mode": "imported"})
+        fr.update({"id": fid} if (fr.get("imported") or {}).get("kind") == "kit" else {"id": fid, "type": "imported", "mode": "imported"})   # the kit's own HTML: a kit frame
     after = str(form.get("after") or "")
     at = next((i + 1 for i, f in enumerate(frames) if str(f.get("id")) == after), len(frames))
     frames[at:at] = made

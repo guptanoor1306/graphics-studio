@@ -697,12 +697,14 @@ function laImport(start) {
     if (d.dataset.drop === 'dir') { const f = await pickFiles('', true, true); return f.length && setPack(f, (f[0].webkitRelativePath || '').split('/')[0] || 'Folder'); }
     take(await pickFiles(d.dataset.drop === 'src' ? IMP_SRC : IMP_PIC), d.dataset.drop);
   });
-  w.el.addEventListener('dragover', e => { const z = e.target.closest('[data-drop]'); if (z) { e.preventDefault(); z.classList.add('on'); } });
+  // files dropped anywhere on this window are for it (never the page underneath: that would take a picture as a PDF, an HTML as the script)
+  w.el.addEventListener('dragover', e => { if (![...(e.dataTransfer?.types || [])].includes('Files')) return; e.preventDefault(); e.stopPropagation(); const z = e.target.closest('[data-drop]'); if (z) z.classList.add('on'); });
   w.el.addEventListener('dragleave', e => { const z = e.target.closest('[data-drop]'); if (z && !z.contains(e.relatedTarget)) z.classList.remove('on'); });
-  w.el.addEventListener('drop', async e => { const z = e.target.closest('[data-drop]'); if (!z) return; e.preventDefault(); z.classList.remove('on');
+  w.el.addEventListener('drop', async e => { if (!e.dataTransfer?.files?.length) return; e.preventDefault(); e.stopPropagation(); const z = e.target.closest('[data-drop]'); if (z) z.classList.remove('on');
     const items = [...(e.dataTransfer.items || [])].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
     if (items.some(x => x.isDirectory)) { const all = await readEntries(items); return setPack(all, items.find(x => x.isDirectory).name); }
-    take([...e.dataTransfer.files], z.dataset.drop === 'src' ? 'src' : 'pic'); });
+    if (z && (z.dataset.drop === 'dir' || z.dataset.drop === 'zip')) { const zs = [...e.dataTransfer.files].filter(f => /\.zip$/i.test(f.name)); if (zs.length) return setPack(zs, zs[0].name); }
+    take([...e.dataTransfer.files], z && z.dataset.drop === 'src' ? 'src' : 'pic'); });
   redraw(); if (start && start.length) take(start, 'pic');
 }
 /* an imported graphic is dragged among the frames (thumbnails in the strip or the All frames grid) to put it where it belongs */
@@ -960,9 +962,11 @@ async function removeSource(k) {
 }
 /* Drop anywhere on a video's page; ⌘V anywhere pastes into the script */
 let dragOv = null;
-addEventListener('dragover', e => { if (!P || editModeOpen || !e.dataTransfer?.types?.includes('Files')) return; e.preventDefault(); if (!dragOv) { dragOv = document.createElement('div'); dragOv.className = 'nx-dropov'; dragOv.textContent = 'Drop a PDF, a voice-over or a text file'; document.body.appendChild(dragOv); } });
+addEventListener('dragover', e => { if (!P || editModeOpen || q1('.nx-modal') || !e.dataTransfer?.types?.includes('Files')) return; e.preventDefault(); if (!dragOv) { dragOv = document.createElement('div'); dragOv.className = 'nx-dropov'; dragOv.textContent = 'Drop a PDF, a voice-over, a text file or graphics to import'; document.body.appendChild(dragOv); } });
 addEventListener('dragleave', e => { if (e.relatedTarget == null && dragOv) { dragOv.remove(); dragOv = null; } });
-addEventListener('drop', e => { if (dragOv) { dragOv.remove(); dragOv = null; } if (!P || editModeOpen || !e.dataTransfer?.files?.length) return; e.preventDefault(); [...e.dataTransfer.files].forEach(addFile); });
+addEventListener('drop', e => { if (dragOv) { dragOv.remove(); dragOv = null; } if (!P || editModeOpen || e.defaultPrevented || !e.dataTransfer?.files?.length) return; if (q1('.nx-modal')) { e.preventDefault(); return; } e.preventDefault();
+  const fs = [...e.dataTransfer.files], gfx = fs.filter(f => /\.(png|jpe?g|webp|psd|html?|svg|zip)$/i.test(f.name));   // graphics (an HTML too) are imported as frames, never taken as the script
+  if (gfx.length) laImport(gfx); fs.filter(f => !gfx.includes(f)).forEach(addFile); });
 addEventListener('paste', e => {
   if (!P || editModeOpen || studioFrames().length || genFor(P.id)) return;
   const a = document.activeElement; if (a && (a.isContentEditable || /^(INPUT|TEXTAREA)$/.test(a.tagName))) return;
@@ -1285,7 +1289,8 @@ function framesView() {
   const mid = q1('.nx-mid');
   if (mid) { mid.addEventListener('dragover', e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); mid.classList.add('nx-dropf'); } });
     mid.addEventListener('dragleave', e => { if (!mid.contains(e.relatedTarget)) mid.classList.remove('nx-dropf'); });
-    mid.addEventListener('drop', e => { mid.classList.remove('nx-dropf'); const fs = [...(e.dataTransfer?.files || [])]; if (!fs.length) return; e.preventDefault(); laImport(fs); }); }
+    mid.addEventListener('drop', e => { mid.classList.remove('nx-dropf'); const fs = [...(e.dataTransfer?.files || [])]; if (!fs.length) return; e.preventDefault(); e.stopPropagation();
+      const g = fs.filter(f => /\.(png|jpe?g|webp|psd|html?|svg|zip)$/i.test(f.name)); if (g.length) laImport(g); fs.filter(f => !g.includes(f)).forEach(addFile); }); }
   q1('#nxPdfIn').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) { if (!/pdf$/i.test(f.type) && !/\.pdf$/i.test(f.name)) return toast("That file couldn't be used (PDF only)", { err: true }); await addFile(f); } };
   const rz = q1('[data-resz]');
   if (rz) rz.onpointerdown = e => {

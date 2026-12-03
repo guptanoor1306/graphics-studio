@@ -32,3 +32,12 @@ def test_chat_edit_keeps_text_points():
     out = finalize_reference_edit({"type": "points", "items": []}, {"type": "points", "items": ["Coupon", "YTM", "Credit"]},
                                   replace=True, ref_src=None, smart=False)
     assert out["items"] == ["Coupon", "YTM", "Credit"]
+
+
+def test_kit_html_imports_as_kit_frame():
+    import importer
+    t = ('<!doctype html><html><head><link rel="stylesheet" href="house.css"></head><body><div id="stage"></div>'
+         '<script>window.FRAME={"id": "4.59", "type": "definition", "term": "Macaulay Duration", "text": "x"};window.OPTS={overlay:false};</script>'
+         '<script src="render.js"></script></body></html>')
+    f = importer.html_frame("varsity-mf-graphics", "4.59.html", t)
+    assert f["type"] == "definition" and "page" not in f and f["imported"]["kind"] == "kit"
