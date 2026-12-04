@@ -1258,7 +1258,11 @@ window.storyboardCsvFile = storyboardCsvFile;
 function frameFileNames(ids, stem) {
   const at = frameStartMap();
   const safe = s => String(s).replace(/[^\w.-]+/g, '_');
+  const byId = new Map(studioFrames().map(f => [String(f.id), f])), used = new Map();
+  const once = n => { const k = n.toLowerCase(), c = (used.get(k) || 0) + 1; used.set(k, c); return c > 1 ? `${n}_${c}` : n; };
   return ids.map(id => {
+    const nm = byId.get(String(id))?.frame_name;
+    if (typeof nm === 'string' && nm.trim()) return once(safe(nm.trim()).replace(/^_+|_+$/g, '') || safe(id));   // the name the team gave it, as it is
     const sec = at[id] ?? frameTimestampSec(id, P.storyboard);
     const t = ID_IS_TIME.test(id) ? id.match(ID_IS_TIME)[0].replace(':', '.') : sec != null && !isNaN(sec) ? `${Math.floor(sec / 60)}.${String(Math.floor(sec % 60)).padStart(2, '0')}` : '';
     return t ? `${t}_${stem}_${safe(id)}` : `${stem}_${safe(id)}`;
@@ -3366,7 +3370,7 @@ window.nxBoot = async function () {
   renameProject = () => P && renameVideo({ id: P.id, name: P.name });
   deleteProject = () => P && delVideos([P.id]);
   laStartPanel = laProjectStart;
-  frameLabel = fid => 'Frame ' + (Math.max(0, studioFrames().findIndex(f => f.id === fid)) + 1);
+  frameLabel = fid => { const fs = studioFrames(), k = Math.max(0, fs.findIndex(f => f.id === fid)); return (fs[k]?.frame_name || '').trim() || 'Frame ' + (k + 1); };
   selectFrame = fid => { selectedFrameId = fid; S.phSel = null; render(); };
   setWorkspaceLoading = (on, msg) => { S.bg = on ? (msg || 'Working…') : ''; if (P && !editModeOpen) updateDock();
     const full = on && /export|download|zip/i.test(msg || '');   // an export / download: a full-screen veil so it is clear something is downloading

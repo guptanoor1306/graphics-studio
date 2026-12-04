@@ -3333,5 +3333,7 @@ async def export_frame_png(pid: int, fid: str):
         raise HTTPException(400, detail=str(e)) from e
     except Exception as e:
         raise HTTPException(502, detail=f"PNG export failed: {e}") from e
-    fn = _dl_name(f"{p['name']}_{fid}", ".png")
+    fr = next((f for f in (p.get("spec") or {}).get("frames") or [] if isinstance(f, dict) and str(f.get("id")) == fid), {})
+    nm = str(fr.get("frame_name") or "").strip()
+    fn = _dl_name(nm or f"{p['name']}_{fid}", ".png")     # a renamed frame downloads under its name
     return Response(data, media_type="image/png", headers={"Content-Disposition": f'attachment; filename="{fn}"'})
