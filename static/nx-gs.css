@@ -1064,3 +1064,4 @@ body.nx .nx-fl textarea{border:1px solid var(--line);border-radius:10px;padding:
 .nx-sksearch{height:34px}
 .nx-skf .nx-field,.nx-skrule-add .nx-field,.nx-sksearch{background:#fff;border:1px solid #D1D1D6;border-radius:8px}
 .nx-skf .nx-field:focus,.nx-skrule-add .nx-field:focus,.nx-sksearch:focus{border-color:#0071E3;outline:none;box-shadow:0 0 0 3px rgba(0,113,227,.15)}
+.nx-skkits{margin:-4px 0 12px}

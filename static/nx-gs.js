@@ -331,7 +331,7 @@ function renderChannel() {
   bindList(m, filtered);
 }
 /* the kit whose Skill configuration this channel page opens: the kit tab picked, or the channel's one kit that has it */
-function skillKitOf(c) { const ks = kitsOf(c).filter(k => SKILL_KITS.includes(k)); return S.kit ? (SKILL_KITS.includes(S.kit) ? S.kit : '') : ks.length === 1 ? ks[0] : ''; }
+function skillKitOf(c) { const ks = kitsOf(c).filter(k => SKILL_KITS.includes(k)); return S.kit ? (SKILL_KITS.includes(S.kit) ? S.kit : '') : ks[0] || ''; }
 function bindList(m, vs) {
   bindSearch();
   m.onclick = e => {
@@ -342,7 +342,7 @@ function bindList(m, vs) {
     if (t.closest('[data-new]')) return newVideo();
     const tkb = t.closest('[data-toolkit]'); if (tkb) return toolkitMenu(tkb, tkb.dataset.toolkit ? [tkb.dataset.toolkit] : kitsOf(chById(S.ch)).filter(k => TK_THEMES.includes(k)));
     if (t.closest('[data-cost]')) return costWin();
-    const skb = t.closest('[data-skill]'); if (skb) return skillWin(skb.dataset.skill);
+    const skb = t.closest('[data-skill]'); if (skb) { const ch = chById(S.ch); return skillWin(skb.dataset.skill, 'pics', ch ? kitsOf(ch).filter(k => SKILL_KITS.includes(k)) : null); }
     if (t.closest('[data-clearq]')) { S.q = ''; return renderList(); }
     if (t.closest('[data-clearf]')) { S.fst.clear(); S.fpj = 'any'; return renderList(); }
     const kit = t.closest('[data-kit]'); if (kit) { S.kit = kit.dataset.kit; S.picked.clear(); return renderList(); }
@@ -454,14 +454,16 @@ async function costWin(days = 30, showCfg = false) {
 }
 
 /* ---------------- Skill configuration: a kit's pictures and rules, what the team added, and who changed what ---------------- */
-const SKILL_KITS = ['varsity-mf-graphics'];
+const SKILL_KITS = ['varsity-mf-graphics', 'varsity-english', 'zo-product-graphics'];
 const SKILL_CATS = [['illus', 'Illustration'], ['ui', 'Icon'], ['decor', 'Decoration'], ['bg', 'Background'], ['', 'Other']];
 const agoTs = ts => { const s = Math.max(0, Date.now() / 1000 - (ts || 0)); return s < 60 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : s < 86400 * 30 ? `${Math.round(s / 86400)} days ago` : new Date(ts * 1000).toLocaleDateString(); };
-async function skillWin(theme, tab = 'pics') {
+async function skillWin(theme, tab = 'pics', kits = null) {
   let v; try { v = await api('/api/skill/' + encodeURIComponent(theme)); } catch (e) { return toast(e.message || String(e), { err: true }); }
   if (!v.enabled) return toast('Skill configuration is not on for this channel yet', { err: true });
   let add = null, q = '';                                     // the picture being added: { file, url, name, use, cat, busy }
-  const w = win({ title: `Skill configuration · ${kitLabel(theme)}`, ok: 'Done', wide: true, body: '<div class="nx-sk" data-noenter></div>', onOk: () => {} });
+  kits = (kits || [theme]).filter(k => SKILL_KITS.includes(k));
+  const w = win({ title: `Skill configuration · ${kitLabel(theme)}`, ok: 'Done', wide: true, body: `${kits.length > 1 ? `<div class="nx-skkits nx-seg nx-cseg" role="group">${kits.map(k => `<button type="button" class="${k === theme ? 'on' : ''}" data-skkitsel="${k}">${E(kitName(k))}</button>`).join('')}</div>` : ''}<div class="nx-sk" data-noenter></div>`, onOk: () => {} });
+  w.el.querySelectorAll('[data-skkitsel]').forEach(b => b.onclick = () => { if (b.dataset.skkitsel === theme) return; w.close(); skillWin(b.dataset.skkitsel, tab, kits); });
   const wn = w.el.querySelector('.nx-win'); wn.classList.add('nx-skwin');
   const host = w.el.querySelector('.nx-sk');
   const tog = (on, attr) => `<button class="nx-sktog${on ? ' on' : ''}" ${attr} role="switch" aria-checked="${on}" data-tip="${on ? 'On: Claude uses it. Click to switch off' : 'Off: Claude does not use it. Click to switch on'}"><i></i></button>`;
@@ -483,8 +485,8 @@ async function skillWin(theme, tab = 'pics') {
       <div class="nx-lab">Added by the team <span class="nx-skn">${v.added.length}</span></div>
       ${mine.length ? `<div class="nx-skgrid">${mine.map(r => `<div class="nx-skcard${r.on ? '' : ' off'}">${pic(r.url)}<div class="tx"><b>${E(r.name)}</b><p>${E(r.body)}</p>${by(r)}</div><div class="ac">${tog(r.on, `data-skon="${r.id}"`)}<button class="nx-ib sm" data-skdel="${r.id}" aria-label="Remove" data-tip="Remove from the skill">${I('trash')}</button></div></div>`).join('')}</div>`
         : `<p class="nx-skempty">${q ? 'No added picture matches.' : 'Nothing added yet. Pictures you add here are used in new frames and in Prompt, like the kit’s own.'}</p>`}
-      <div class="nx-lab" style="margin-top:22px">In the kit <span class="nx-skn">${v.kit.length}</span></div>
-      <div class="nx-skgrid">${kit.map(a => `<div class="nx-skcard${a.on ? '' : ' off'}">${pic(a.url)}<div class="tx"><b>${E(a.path.split('/').pop().replace(/\.[^.]+$/, '').replace(/_/g, ' '))}</b><p>${E(a.use.replace(/\*\*/g, ''))}</p><small class="nx-skby">${E(a.size)} · ${E(a.cat || 'kit')}</small></div><div class="ac">${tog(a.on, `data-skkit="${E(a.path)}"`)}</div></div>`).join('')}</div>`;
+      <div class="nx-lab" style="margin-top:22px">In the kit <span class="nx-skn">${v.kit.length}</span>${v.kit_switch ? '' : '<small> · for reference: this skill draws its illustrations itself in each frame, so these cut-outs are not offered to Claude. Pictures added above are.</small>'}</div>
+      <div class="nx-skgrid">${kit.map(a => `<div class="nx-skcard${a.on ? '' : ' off'}">${pic(a.url)}<div class="tx"><b>${E(a.path.split('/').pop().replace(/\.[^.]+$/, '').replace(/_/g, ' '))}</b><p>${E(a.use.replace(/\*\*/g, ''))}</p><small class="nx-skby">${[a.size, a.cat || 'kit'].filter(Boolean).map(E).join(' · ')}</small></div>${v.kit_switch ? `<div class="ac">${tog(a.on, `data-skkit="${E(a.path)}"`)}</div>` : ''}</div>`).join('')}</div>`;
   };
   const paneRules = () => `
     <div class="nx-skrule-add"><textarea class="nx-field" rows="2" data-skrule placeholder="A rule for every new frame, e.g. Definition frames always use the coin pill"></textarea><button class="nx-btn primary sm" data-skruleadd>Add rule</button></div>

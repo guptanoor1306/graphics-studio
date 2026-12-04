@@ -20,3 +20,16 @@ def test_skill_config_feeds_claude(tmp_path, monkeypatch):
     acts = [(l["author"], l["action"]) for l in sc.log(th)]
     assert ("Raj", "switched off rule") in acts and ("Noor", "added picture") in acts
     assert sc.prompt_extra("varsity-english") == ""
+
+
+def test_zo_and_varsity_english(tmp_path, monkeypatch):
+    monkeypatch.setattr("db_store.SQLITE_PATH", tmp_path / "s2.db", raising=False)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    assert len(sc.builtin_assets("zo-product-graphics")) > 50 and len(sc.builtin_assets("varsity-english")) > 50
+    sc.add_item("zo-product-graphics", "Noor", "asset", "Piggy bank", "a piggy bank: savings", "gen/piggy.png", "illus", "400x300")
+    sc.add_item("varsity-english", "Noor", "rule", "", "Use c3 for the presenter's friend")
+    sc.set_builtin("varsity-english", "setA/coins_stack.png", False, "Noor")
+    zo = claude_client.theme_rules(pathlib.Path("themes") / "zo-product-graphics")
+    assert '/themes/zo-product-graphics/assets/gen/piggy.png' in zo and "<img" in zo
+    ve = claude_client.theme_rules(pathlib.Path("themes") / "varsity-english")
+    assert "c3 for the presenter" in ve and "setA/coins_stack.png" not in ve.split("===== assets/INDEX.md")[1].split("=====")[0]
