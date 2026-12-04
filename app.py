@@ -2439,7 +2439,7 @@ async def _edit_page_frame(p, pid, fid, i, ask, mf_path, ref_src, ref_image, req
         try:
             page = await asyncio.to_thread(
                 claude_client.edit_page, THEMES / p["theme"], before["page"], ask or "Use the attached picture here.",
-                focus=page_html.outer(before["page"], path) if path else None,
+                focus=page_html.outer(before["page"], path) if path else None, focus_path=path,
                 ref_src=f"../assets/{ref_src}" if ref_src else None, ref_image=ref_image)
         except HTTPException:
             raise

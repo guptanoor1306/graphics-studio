@@ -137,3 +137,137 @@ def clean_detached(html: str, origin: str, theme: str) -> str:
     """Links the browser made absolute (to this server) back to the kit's relative paths."""
     html = html.replace(f"{origin}/themes/{theme}/scenes/", "").replace(f"{origin}/themes/{theme}/", "../")
     return html.replace(origin, "")
+
+
+# ------------------------------------------------------------------ small edits by Claude (no whole page round trip)
+class _Tagger(HTMLParser):
+    """Where every element under <body> starts, with its child-index path."""
+    def __init__(self):
+        super().__init__(convert_charrefs=False)
+        self.stack, self.in_body, self.lines, self.out = [], False, None, []
+
+    def _off(self):
+        line, col = self.getpos()
+        return self.lines[line - 1] + col
+
+    def handle_starttag(self, tag, attrs):
+        self._start(tag, self.get_starttag_text() or "", False)
+
+    def handle_startendtag(self, tag, attrs):
+        self._start(tag, self.get_starttag_text() or "", True)
+
+    def _start(self, tag, text, selfclose):
+        off = self._off()
+        if not self.in_body:
+            if tag == "body":
+                self.in_body = True
+                self.stack = [["body", [], 0]]
+            return
+        par = self.stack[-1]
+        path = par[1] + [par[2]]
+        par[2] += 1
+        self.out.append((off, off + len(text), ".".join(map(str, path)), text))
+        if tag not in VOID and not selfclose:
+            self.stack.append([tag, path, 0])
+
+    def handle_endtag(self, tag):
+        if not self.in_body or len(self.stack) <= 1:
+            return
+        if tag in ("body", "html"):
+            del self.stack[1:]
+            return
+        for k in range(len(self.stack) - 1, 0, -1):
+            if self.stack[k][0] == tag:
+                del self.stack[k:]
+                return
+
+
+def _starts(page: str) -> list:
+    t = _Tagger()
+    starts, n = [0], 0
+    for ln in page.splitlines(keepends=True):
+        n += len(ln)
+        starts.append(n)
+    t.lines = starts
+    t.feed(page)
+    t.close()
+    return t.out
+
+
+_DATA = re.compile(r"data:[a-z]+/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=\s]{120,}", re.I)
+
+
+def shrink(page: str) -> tuple[str, dict]:
+    """Embedded pictures and fonts (base64) swapped for short placeholders: what Claude reads stays small."""
+    keep: dict[str, str] = {}
+
+    def sub(m):
+        k = f"data:x/kept-{len(keep)}"
+        keep[k] = m.group(0)
+        return k
+    return _DATA.sub(sub, page), keep
+
+
+def unshrink(html: str, keep: dict) -> str:
+    for k in sorted(keep, key=len, reverse=True):
+        html = html.replace(k, keep[k])
+    return html
+
+
+def tagged(page: str) -> str:
+    """Every element under <body> carries data-e="<path>" so Claude can point at it."""
+    out = page
+    for start, tag_end, path, text in sorted(_starts(page), key=lambda x: -x[0]):
+        close = tag_end - (2 if text.endswith("/>") else 1)
+        out = out[:close] + f' data-e="{path}"' + out[close:]
+    return out
+
+
+def apply_ops(page: str, ops: list) -> str:
+    """Claude's changes, element by element (paths from tagged()): replace, delete, insert before / after / inside,
+    add at the end of the page, extra css. Raises ValueError when an op points at nothing."""
+    edits: list[tuple[int, int, str]] = []          # (start, end, new text) on the original page
+    tail, css = [], []
+    for op in ops or []:
+        if not isinstance(op, dict):
+            continue
+        kind = str(op.get("op") or "")
+        html = re.sub(r'\sdata-e="[^"]*"', "", str(op.get("html") or ""))
+        if kind == "css":
+            css.append(str(op.get("css") or ""))
+            continue
+        if kind == "add":
+            tail.append(html)
+            continue
+        f = locate(page, str(op.get("e") or ""))
+        if not f:
+            raise ValueError(f"no element {op.get('e')!r}")
+        if kind == "replace":
+            edits.append((f["start"], f["end"], html))
+        elif kind == "delete":
+            edits.append((f["start"], f["end"], ""))
+        elif kind == "insert":
+            where = str(op.get("where") or "after")
+            at = f["start"] if where == "before" else f["end"] if where == "after" else None
+            if at is None:   # inside, at the end
+                m = re.search(r"</[a-z0-9]+\s*>\s*$", page[f["tag_end"]:f["end"]], re.I)
+                at = f["tag_end"] + m.start() if m else f["end"]
+            edits.append((at, at, html))
+        else:
+            raise ValueError(f"unknown op {kind!r}")
+    spans = sorted(edits, key=lambda e: (e[0], e[1]))
+    for a, b in zip(spans, spans[1:]):
+        if b[0] < a[1]:
+            raise ValueError("two changes overlap")
+    out = page
+    for s, e, t in sorted(edits, key=lambda e: (-e[0], -e[1])):
+        out = out[:s] + t + out[e:]
+    if tail:
+        m = list(re.finditer(r"</body\s*>", out, re.I))
+        at = m[-1].start() if m else len(out)
+        out = out[:at] + "".join(tail) + out[at:]
+    if any(c.strip() for c in css):
+        block = "<style data-edit>" + "\n".join(css) + "</style>"
+        m = re.search(r"</head\s*>", out, re.I)
+        out = out[:m.start()] + block + out[m.start():] if m else block + out
+    return out

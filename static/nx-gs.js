@@ -1260,12 +1260,17 @@ window.storyboardCsvFile = storyboardCsvFile;
 function frameFileNames(ids, stem) {
   const at = frameStartMap();
   const safe = s => String(s).replace(/[^\w.-]+/g, '_');
-  const byId = new Map(studioFrames().map(f => [String(f.id), f])), used = new Map();
+  const order = studioFrames(), byId = new Map(order.map(f => [String(f.id), f])), used = new Map();
+  /* a frame with no time of its own (an imported one, placed among the others): the time of the frame before it, so its
+     file sorts where it sits in the video */
+  const secOf = id => { const v = at[id] ?? frameTimestampSec(id, P.storyboard); return v != null && !isNaN(v) ? v : null; };
+  const carried = {}; let last = null;
+  order.forEach(f => { const id = String(f.id), v = ID_IS_TIME.test(id) ? null : secOf(id); if (v != null) last = v; else if (!ID_IS_TIME.test(id) && last != null) carried[id] = last; });
   const once = n => { const k = n.toLowerCase(), c = (used.get(k) || 0) + 1; used.set(k, c); return c > 1 ? `${n}_${c}` : n; };
   return ids.map(id => {
     const nm = byId.get(String(id))?.frame_name;
     if (typeof nm === 'string' && nm.trim()) return once(safe(nm.trim()).replace(/^_+|_+$/g, '') || safe(id));   // the name the team gave it, as it is
-    const sec = at[id] ?? frameTimestampSec(id, P.storyboard);
+    const sec = secOf(id) ?? carried[id];
     const t = ID_IS_TIME.test(id) ? id.match(ID_IS_TIME)[0].replace(':', '.') : sec != null && !isNaN(sec) ? `${Math.floor(sec / 60)}.${String(Math.floor(sec % 60)).padStart(2, '0')}` : '';
     return t ? `${t}_${stem}_${safe(id)}` : `${stem}_${safe(id)}`;
   });
@@ -1736,7 +1741,10 @@ const nxRCL = function () {
   const psdNames = {}, nameKey = r => /^locked:/.test(r.mfPath || '') ? '#' + r.idx : (r.mfPath || '#' + r.idx);   // the names this list shows: the PSD's layers get them too
   const LOCKED = { kit: 'Drawn by the kit. Make all layers editable to change it here, or describe the change in Prompt.', plate: 'The presenter photo: change it in the Anchor tab.', decor: 'Kit decoration: move or remove it in Prompt.', background: 'The background of the frame.' };
   const rowName = (r, k, el) => {   // "Blue bar", "Orange line", "Coins stack" instead of "Shape · Shape"
-    const generic = !k.name || k.name === k.type || /^(shape|decoration|drawing|polyline|polygon|path|rect|line|circle|ellipse|g|div|span|block|layer|html)$/i.test(k.name);
+    if (el && /^\d+$/.test(String(k.name || '').trim())) {   // a card or item named by its place ("0", "1"): by its words
+      const w = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim().split(' ').slice(0, 4).join(' ').slice(0, 40);
+      if (w) return w; }
+    const generic = !k.name || k.name === k.type || /^(shape|decoration|drawing|polyline|polygon|path|rect|line|circle|ellipse|g|div|span|block|layer|html|abs|el|image|picture)$/i.test(k.name);
     return (el && el.getAttribute('aria-label')) || (generic && el && !/^(Text|Picture|Image)$/i.test(k.type) ? shapeName(el) || k.name : generic && el && /^(Picture|Image)$/i.test(k.type) ? picName(el) || k.name : k.name);
   };
   rows.forEach(r => { const k = layerKind(r.label), lk = /^locked:(.*)$/.exec(r.mfPath || ''); if (k.type === 'Text') return;

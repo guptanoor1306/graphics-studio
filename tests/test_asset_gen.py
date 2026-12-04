@@ -258,3 +258,10 @@ def test_generated_pictures_move_to_the_volume_and_stay_reachable(tmp_path, monk
     assert asset_gen.use_persistent_storage() == 0                                 # second start: nothing to do
     app = FastAPI(); app.mount("/themes", StaticFiles(directory=themes, follow_symlink=True))
     assert TestClient(app).get("/themes/kit-b/assets/gen/new.png").content == b"NEW"
+
+
+def test_kit_match_finds_kit_pictures_without_ai():
+    import asset_gen
+    assert asset_gen.kit_match("varsity-mf-graphics", "a stack of coins and notes") == "illus/notes_coins_stack.png"
+    assert asset_gen.kit_match("zo-product-graphics", "gold bars stack") == "illus/gold_bars.png"
+    assert asset_gen.kit_match("varsity-mf-graphics", "a rocket launching") is None

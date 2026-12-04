@@ -431,13 +431,7 @@
     if (el.dataset.mfProp != null) return true;
     const pos = getComputedStyle(el).position;
     if (pos === "absolute" || pos === "fixed") return true;
-    if (el.closest(".flow")) {
-      const flowDrag = [
-        "title", "text", "label", "pill", "num", "points", "nlist", "definition", "defcard",
-        "popup", "glass_table", "calc_table", "callout", "result_pill", "htab", "bars", "cards",
-      ];
-      return flowDrag.includes(t);
-    }
+    /* a layer in a flowing column (.flow) moves too: it is taken out of the flow where it stands (ensureAbsolute) */
     /* any other layer of the kit's content can move too (a heading tab placed by the page's layout, not by left / top);
        only the page, grid and decoration stay put */
     return !!t && !["bg", "background", "page", "grid", "decor", "deco", "decoration", "layer"].includes(t);
@@ -710,7 +704,14 @@
       (e) => {
         if (e.button !== 0) return;
         if (e.target.closest(".studio-chip, .studio-chip-actions, button")) return;
-        const el = e.target.closest("[data-spec-idx].studio-editable");
+        let el = e.target.closest("[data-spec-idx].studio-editable");
+        /* the layer picked in the list moves when it is pressed, even where another layer lies on top of it
+           (a big word under a picture): like the Move tool, the selected layer wins */
+        const picked = document.querySelector(".studio-layer-selected[data-spec-idx].studio-editable");
+        if (picked && picked !== el && !(el && picked.contains(el)) && canDrag(picked)) {
+          const r = picked.getBoundingClientRect();
+          if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) el = picked;
+        }
         if (!canSelect(el)) return;
         const onInline = e.target.closest(
           ".studio-inline-edit,[contenteditable='true']"

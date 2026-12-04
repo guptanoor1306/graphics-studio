@@ -10,7 +10,7 @@ Each frame becomes ONE static, self-contained HTML file:
 Optionally also PNGs. Everything is returned as a zip.
 """
 import asyncio
-import threading, base64, io, mimetypes, os, pathlib, re, zipfile
+import threading, base64, io, json, mimetypes, os, pathlib, re, zipfile
 
 import item_ids
 
@@ -40,7 +40,7 @@ FLATTEN_JS = r"""(overlay) => {
 }"""
 
 
-EXPORT_V = "items-8f"   # raise when what the export page holds changes: frames cached before are made again
+EXPORT_V = "items-13"   # raise when what the export page holds changes: frames cached before are made again
 
 PSD_NAMES_JS = r"""() => {
   const tag = document.getElementById('psd-names'); if (!tag) return 0;
@@ -64,7 +64,75 @@ PSD_NAMES_JS = r"""() => {
 }"""
 
 
+# names for the layers nothing else names (no Edit-layers name, no alt / label / kit data-layer): what LA Studio would
+# otherwise call "Shape 2", "abs image" or "Icon 3". A picture by its file, the presenter photo, the dark shade over it,
+# a box by its words, an icon by the words beside it, a kit decoration as such. No AI: read off the rendered page.
+LAYER_NAMES_JS = r"""() => {
+  const W = innerWidth, H = innerHeight;
+  const nice = s => String(s || '').replace(/\.[a-z0-9]+$/i, '').replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+  const fileOf = el => {
+    const t = el.tagName.toLowerCase();
+    let src = t === 'img' ? el.getAttribute('src') : t === 'image' ? (el.getAttribute('href') || el.getAttribute('xlink:href')) : '';
+    if (!src) { const m = String(getComputedStyle(el).backgroundImage || '').match(/url\(["']?([^"')]+)/); src = m ? m[1] : ''; }
+    if (!src || /^data:/.test(src)) return '';
+    const n = nice(decodeURIComponent(src.split(/[?#]/)[0].split('/').pop() || ''));
+    return !n || /\d{5,}|[0-9a-f]{10,}/i.test(n.replace(/\s/g, '')) || /^(gen|rep|img|image|upload|maincam|sidecam)\b/i.test(n) ? '' : cap(n);
+  };
+  const words = el => { const t = (el && (el.innerText || el.textContent) || '').replace(/\s+/g, ' ').trim(); return t ? t.split(' ').slice(0, 4).join(' ').slice(0, 40) : ''; };
+  const named = el => el.getAttribute('aria-label') || el.getAttribute('alt') || el.getAttribute('title') ||
+    (() => { const d = el.getAttribute('data-layer') || '', i = d.indexOf(':'); const r = i >= 0 ? nice(d.slice(i + 1).split('/').pop()) : ''; return r && !/^(background|plate)$/i.test(r) ? r : ''; })();
+  const paints = cs => { const bg = cs.backgroundColor, a = bg.startsWith('rgba') ? parseFloat(bg.split(',')[3]) : (bg === 'transparent' ? 0 : 1);
+    return a > 0.01 || cs.backgroundImage !== 'none' || ['Top', 'Right', 'Bottom', 'Left'].some(s => parseFloat(cs['border' + s + 'Width']) > 0 && cs['border' + s + 'Style'] !== 'none') || (cs.boxShadow && cs.boxShadow !== 'none'); };
+  const decor = el => !!el.closest('#decor,.decor,.deco,[data-psd-group="Decorations"]');
+  const colour = cs => {   // "Blue", "Yellow"… from the fill (or the border when there is no fill)
+    const m = (String(cs.backgroundColor).match(/[\d.]+/g) || []).map(Number);
+    let [r, g, b, a] = m.length >= 3 ? [m[0], m[1], m[2], m.length > 3 ? m[3] : 1] : [0, 0, 0, 0];
+    if (a < 0.01) { const bm = (String(cs.borderTopColor).match(/[\d.]+/g) || []).map(Number); if (bm.length >= 3) [r, g, b] = bm; else return ''; }
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 510, d = mx - mn;
+    if (d < 18) return l > 0.85 ? 'White' : l < 0.2 ? 'Black' : 'Grey';
+    let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h = (h * 60 + 360) % 360;
+    return h < 15 || h >= 345 ? 'Red' : h < 40 ? 'Orange' : h < 65 ? 'Yellow' : h < 160 ? 'Green' : h < 200 ? 'Teal' : h < 255 ? 'Blue' : h < 290 ? 'Purple' : 'Pink'; };
+  let n = 0;
+  for (const el of document.body.querySelectorAll('*')) {
+    const t = el.tagName.toLowerCase();
+    if (el.hasAttribute('data-psd-name') || ['script', 'style', 'defs', 'title', 'br', 'source'].includes(t)) continue;
+    if (el.closest('svg') && t !== 'svg') continue;                       // an inline drawing is one layer
+    const cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+    const r = el.getBoundingClientRect(); if (r.width < 1 || r.height < 1) continue;
+    const pic = ['img', 'image', 'canvas', 'video', 'picture'].includes(t), svg = t === 'svg', box = !pic && !svg && paints(cs);
+    if (!pic && !svg && !box) continue;
+    if (named(el)) continue;
+    let nm = '';
+    if (el.classList.contains('plate')) nm = 'Presenter';
+    else if (box && r.width >= 0.95 * W && r.height >= 0.95 * H) nm = /gradient/.test(cs.backgroundImage) ? 'Shade' : '';
+    else if (pic) nm = fileOf(el) || (decor(el) ? 'Decoration' : 'Picture');
+    else if (svg) { const host = el.parentElement && el.parentElement.children.length <= 3 ? el.parentElement : null, w = words(host);
+      let tint = '';
+      if (!w && !decor(el)) { const sh = el.querySelector('path,rect,circle,ellipse,polygon,polyline,line'); if (sh) { const sc = getComputedStyle(sh), f = sc.fill && sc.fill !== 'none' ? sc.fill : sc.stroke;
+        tint = colour({ backgroundColor: f && f !== 'none' ? f : 'transparent', borderTopColor: 'transparent' }); } }
+      nm = decor(el) ? 'Decoration' : w ? w + ' icon' : tint ? tint + ' drawing' : 'Icon'; }
+    else { const w = words(el), c = colour(cs), shape = Math.abs(r.width - r.height) < 4 && parseFloat(cs.borderTopLeftRadius) >= r.width / 2 - 1 ? 'circle' : r.height <= 8 || r.width <= 8 ? 'line' : 'box';
+      nm = fileOf(el) || (w ? w + ' box' : el.closest('[class*="grid"]') ? 'Grid line' : decor(el) ? 'Decoration' : c ? c + ' ' + shape : ''); }
+    if (nm) { el.setAttribute('data-psd-name', nm.replace(/\//g, '∕').slice(0, 80)); n++; }
+  }
+  return n;
+}"""
+
+
+FONTS_USED_JS = r"""() => {
+  const n = w => ({ normal: '400', bold: '700' }[w] || String(w));
+  const used = [...new Set([...document.fonts].filter(f => f.status === 'loaded')
+    .map(f => f.family.replace(/["']/g, '').trim().toLowerCase() + '|' + n(f.weight) + '|' + (f.style || 'normal')))];
+  let m = document.querySelector('meta[name="studio-fonts-used"]');
+  if (!m) { m = document.createElement('meta'); m.setAttribute('name', 'studio-fonts-used'); document.head.appendChild(m); }
+  m.setAttribute('content', JSON.stringify(used));
+  return used.length;
+}"""
+
+
 _DATA_URI_CACHE: dict[str, str] = {}
+_BIG_PNG = int(os.environ.get("EXPORT_BIG_PNG", str(150 * 1024)))
 _EXPORT_PARALLEL = max(1, int(os.environ.get("EXPORT_PARALLEL", "4")))
 
 
@@ -74,7 +142,17 @@ def _data_uri(path: pathlib.Path) -> str:
     if cached is not None:
         return cached
     mime = mimetypes.guess_type(str(path))[0] or ('font/ttf' if path.suffix == '.ttf' else 'application/octet-stream')
-    uri = f"data:{mime};base64," + base64.b64encode(path.read_bytes()).decode()
+    raw = path.read_bytes()
+    if mime == "image/png" and len(raw) > _BIG_PNG:     # a big photo (the presenter plate, 1.7 MB): WebP, transparency kept
+        try:
+            from PIL import Image
+            im = Image.open(io.BytesIO(raw)); im.load()
+            out = io.BytesIO(); im.save(out, "WEBP", quality=90, method=4)
+            if out.tell() < len(raw) * 0.8:
+                raw, mime = out.getvalue(), "image/webp"
+        except Exception:
+            pass
+    uri = f"data:{mime};base64," + base64.b64encode(raw).decode()
     _DATA_URI_CACHE[key] = uri
     return uri
 
@@ -176,7 +254,37 @@ def inline_assets(html: str, base_dir: pathlib.Path) -> str:
         return f"url('{_data_uri(p)}')" if p else m.group(0)
     html = re.sub(r"""url\(\s*(['"]?)([^'")]+)\1\s*\)""", fix_url, html)
     html = re.sub(r'<base [^>]*>', '', html)
-    return html
+    return _only_used_fonts(html)
+
+
+def _only_used_fonts(html: str) -> str:
+    """Each @font-face carries a whole font file (500 KB as base64): only the faces the page drew text with stay
+    (the render step lists them in <meta name="studio-fonts-used">). No list: all stay."""
+    m = re.search(r'<meta name="studio-fonts-used" content="([^"]*)"', html)
+    if not m:
+        return html
+    try:
+        used = set(json.loads(m.group(1).replace("&quot;", '"')))
+    except Exception:
+        return html
+    if not used:
+        return html
+    norm = {"normal": "400", "bold": "700"}
+
+    def keep(mm):
+        b = mm.group(0)
+        fam = re.search(r"font-family\s*:\s*['\"]?([^;'\"}]+)", b)
+        if not fam:
+            return b
+        w = re.search(r"font-weight\s*:\s*([^;}]+)", b)
+        st = re.search(r"font-style\s*:\s*([^;}]+)", b)
+        wv = norm.get((w.group(1).strip() if w else "400"), w.group(1).strip() if w else "400")
+        sv = (st.group(1).strip() if st else "normal")
+        k = f"{fam.group(1).strip().lower()}|{wv}|{sv}"
+        if " " in wv:   # a weight range (variable font): kept when any weight of that family was used
+            return b if any(u.startswith(fam.group(1).strip().lower() + "|") for u in used) else ""
+        return b if k in used else ""
+    return re.sub(r"@font-face\s*\{[^}]*\}", keep, html)
 
 
 class _SharedBrowser:
@@ -347,6 +455,14 @@ async def _capture_page(
             await pg.evaluate(item_ids.ITEM_JS, item_ids.NOUN_RULES)
         except Exception as e:
             print("export: item ids not added:", e, flush=True)
+        try:     # names for the layers nothing else names (no AI)
+            await pg.evaluate(LAYER_NAMES_JS)
+        except Exception as e:
+            print("export: layer names not added:", e, flush=True)
+        try:     # the fonts the text was drawn with: the self-contained page keeps only those
+            await pg.evaluate(FONTS_USED_JS)
+        except Exception as e:
+            print("export: fonts used not listed:", e, flush=True)
         out[html_key] = await pg.evaluate(FLATTEN_JS, flatten_overlay)
     finally:
         await pg.close()
