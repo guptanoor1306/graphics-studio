@@ -54,6 +54,8 @@ const KIT = { 'varsity-english': 'English', 'varsity-mf-graphics': 'Mutual Fund'
 const chOfTheme = t => CH.find(c => c.kits.includes(t));
 const chById = id => CH.find(c => c.id === String(id || '').toLowerCase() || c.name.toLowerCase() === String(id || '').toLowerCase());
 const kitsOf = c => (c?.kits || []).filter(t => !themes.length || themes.includes(t));
+/* a frame's name: the one the team gave it, else its place */
+const frameName = (f, n) => (f && typeof f.frame_name === 'string' && f.frame_name.trim()) ? f.frame_name.trim() : `Frame ${n}`;
 const kitName = t => KIT[t] || (typeof themeLabel === 'function' ? themeLabel(t) : t);
 const isReelTheme = t => /reel/.test(t || '');
 const ago = ts => {
@@ -629,6 +631,30 @@ async function addToProject(v) {
 }
 /* Delete is instant with Undo: the video leaves the list at once and is deleted on the server when the toast ends. */
 const pendingDel = new Map();
+/* Rename a frame: its name in place of "Frame 5" (its number stays on the strip; exported files keep their time names) */
+function renameFrame(fid, el) {
+  const f = studioFrames().find(x => String(x.id) === String(fid)); if (!f || !el || el.querySelector('input')) return;
+  const n = studioFrames().indexOf(f) + 1, old = (f.frame_name || '').trim();
+  const inp = document.createElement('input'); inp.className = 'nx-fname-in'; inp.value = old || `Frame ${n}`; inp.setAttribute('aria-label', 'Frame name'); inp.maxLength = 80;
+  el.textContent = ''; el.appendChild(inp); inp.focus(); inp.select();
+  let done = false;
+  const finish = async keep => { if (done) return; done = true;
+    let v = inp.value.trim(); if (v === `Frame ${n}`) v = '';
+    if (!keep || v === old) { el.textContent = frameName(f, n); return; }
+    el.innerHTML = `${E(v || `Frame ${n}`)}<span class="nx-spin nx-fname-spin" aria-label="Saving"></span>`; el.classList.add('saving');   // the new name at once, saving beside it
+    try { const r = await api(`/api/projects/${P.id}/frames/${encodeURIComponent(fid)}/label`, { method: 'POST', body: JSON.stringify({ label: v }) });
+      if (v) f.frame_name = v; else delete f.frame_name; if (r.project?.updated_at) P.updated_at = r.project.updated_at;   // in place: Edit layers keeps its frame objects
+      if (editModeOpen) { editCaption(); const cb = q1('.nx-crumb b:last-child'); if (cb) cb.textContent = frameName(f, n); } else render();
+      toast(v ? `Renamed to “${v}”` : 'Name cleared'); }
+    catch (e) { el.textContent = frameName(f, n); toast(e.message || String(e), { err: true }); }
+    finally { el.classList.remove('saving'); el.querySelector('.nx-fname-spin')?.remove(); } };
+  inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); finish(true); } else if (e.key === 'Escape') { e.preventDefault(); finish(false); } });
+  inp.addEventListener('blur', () => finish(true));
+  inp.addEventListener('click', e => e.stopPropagation());
+}
+document.addEventListener('click', e => { const b = e.target.closest?.('button[data-frename]'); if (!b) return; e.preventDefault(); e.stopPropagation(); renameFrame(b.dataset.frename, b.parentElement.querySelector('.nx-fname')); }, true);
+document.addEventListener('dblclick', e => { const n = e.target.closest?.('.nx-fname[data-frename]'); if (!n) return; e.preventDefault(); renameFrame(n.dataset.frename, n); }, true);
+
 /* Delete frames: gone at once, with Undo in the toast (they go back in their places). */
 async function delFrames(ids) {
   ids = ids.filter(Boolean); if (!ids.length || !P) return;
@@ -1234,7 +1260,11 @@ window.storyboardCsvFile = storyboardCsvFile;
 function frameFileNames(ids, stem) {
   const at = frameStartMap();
   const safe = s => String(s).replace(/[^\w.-]+/g, '_');
+  const byId = new Map(studioFrames().map(f => [String(f.id), f])), used = new Map();
+  const once = n => { const k = n.toLowerCase(), c = (used.get(k) || 0) + 1; used.set(k, c); return c > 1 ? `${n}_${c}` : n; };
   return ids.map(id => {
+    const nm = byId.get(String(id))?.frame_name;
+    if (typeof nm === 'string' && nm.trim()) return once(safe(nm.trim()).replace(/^_+|_+$/g, '') || safe(id));   // the name the team gave it, as it is
     const sec = at[id] ?? frameTimestampSec(id, P.storyboard);
     const t = ID_IS_TIME.test(id) ? id.match(ID_IS_TIME)[0].replace(':', '.') : sec != null && !isNaN(sec) ? `${Math.floor(sec / 60)}.${String(Math.floor(sec % 60)).padStart(2, '0')}` : '';
     return t ? `${t}_${stem}_${safe(id)}` : `${stem}_${safe(id)}`;
@@ -1308,13 +1338,13 @@ function framesView() {
   const fsel = S.fsel = new Set([...(S.fsel || [])].filter(id => ids.has(id)));   // frames picked with ⌘ / ⇧ click (sent or exported together)
   const fselBar = () => fsel.size ? `<div class="nx-fselbar"><b>${fsel.size} frame${fsel.size === 1 ? '' : 's'} picked</b><span class="nx-sp"></span>${EMBED ? `<button class="nx-btn primary sm" data-fsend>${toAnimate() ? `Send ${fsel.size} to Animate` : `Make layers of ${fsel.size}`}</button>` : ''}<button class="nx-btn ghost sm nx-fdel" data-fdel data-tip="Delete the picked frames">${I('trash')}Delete</button><button class="nx-ib" data-fselx aria-label="Clear" data-tip="Clear the picked frames">${I('x')}</button></div>` : '';
   const thumb = (x, w = 320) => x.f ? `<img loading="lazy" alt="" src="${thumbUrl(P.id, x.f.id, ver(x.f.id) + '_' + Math.round(P.updated_at || 0), w)}" onerror="this.style.visibility='hidden'">` : '';
-  const grp = (g, i) => { if (g.x.todo) return tkTodoHTML(g); if (G.tk) i = its.indexOf(g.x); const x = g.x, on = i === si; return `<div class="nx-grp${on ? ' on' : ''}${x.ph ? ' todo' : ''}${x.f?.tk_from ? ' nx-tkf' : ''}" data-pick="${i}"><div class="nx-gh"><span class="nx-gth${x.ph ? ' nx-shim' : ''}">${thumb(x, 160)}</span><b>Frame ${x.i + 1}</b>${x.ph ? '<span class="nx-gt dash">To generate</span>' : `<span class="nx-gt">${E(frameType(x.f))}</span>`}</div>${g.lines.map(l => `<p class="nx-ln"><time>${l.t != null ? mmss(l.t) : ''}</time><span>${E(l.text)}</span></p>`).join('')}</div>`; };
+  const grp = (g, i) => { if (g.x.todo) return tkTodoHTML(g); if (G.tk) i = its.indexOf(g.x); const x = g.x, on = i === si; return `<div class="nx-grp${on ? ' on' : ''}${x.ph ? ' todo' : ''}${x.f?.tk_from ? ' nx-tkf' : ''}" data-pick="${i}"><div class="nx-gh"><span class="nx-gth${x.ph ? ' nx-shim' : ''}">${thumb(x, 160)}</span><b>${E(frameName(x.f, x.i + 1))}</b>${x.ph ? '<span class="nx-gt dash">To generate</span>' : `<span class="nx-gt">${E(frameType(x.f))}</span>`}</div>${g.lines.map(l => `<p class="nx-ln"><time>${l.t != null ? mmss(l.t) : ''}</time><span>${E(l.text)}</span></p>`).join('')}</div>`; };
   const pdfRow = pdfOn() ? `<div class="nx-src"><span class="nx-pdfic">${PDFIC}</span><div class="tx"><b>${E((P.storyboard_pdf_name || P.look?.storyboard_pdf_name || 'Storyboard').replace(/\.pdf$/i, ''))}</b><small>Storyboard PDF</small></div><button class="nx-ib" data-repdf data-tip="Replace the storyboard PDF" class="tip-l">${I('pencil')}</button></div>` : '';
   const leftOn = G.kind !== 'storyboard' || nLines || pdfOn();
-  const cap = cur ? (() => { const tm = times[si] || {}; const range = tm.s != null ? `${mmss(tm.s)}${tm.e != null ? '–' + mmss(tm.e) : ''}` : ''; const note = cur.f ? sbForFrame(cur.f.id, P.storyboard) : ''; return `<b>Frame ${cur.i + 1}</b><span>${[range, cur.f ? frameType(cur.f) : 'To generate'].filter(Boolean).join(' · ')}</span>${note && !/^No storyboard line/.test(note) ? `<span class="nx-note" data-tip="${E(note.slice(0, 420))}">${I('info')}</span>` : ''}<span class="of">${si + 1} of ${its.length}</span>`; })() : '';
+  const cap = cur ? (() => { const tm = times[si] || {}; const range = tm.s != null ? `${mmss(tm.s)}${tm.e != null ? '–' + mmss(tm.e) : ''}` : ''; const note = cur.f ? sbForFrame(cur.f.id, P.storyboard) : ''; return `<b class="nx-fname"${cur.f ? ` data-frename="${E(cur.f.id)}" data-tip="Double-click to rename"` : ''}>${E(frameName(cur.f, cur.i + 1))}</b>${cur.f ? `<button class="nx-ib sm nx-fren" data-frename="${E(cur.f.id)}" aria-label="Rename frame" data-tip="Rename this frame">${I('pencil')}</button>` : ''}<span>${[range, cur.f ? frameType(cur.f) : 'To generate'].filter(Boolean).join(' · ')}</span>${note && !/^No storyboard line/.test(note) ? `<span class="nx-note" data-tip="${E(note.slice(0, 420))}">${I('info')}</span>` : ''}<span class="of">${si + 1} of ${its.length}</span>`; })() : '';
   const bigInner = !cur ? '' : cur.ph ? (genFor(P.id) ? `<div class="nx-ph0 nx-loading"><span class="nx-spin" aria-hidden="true"></span><b id="nxGenHead">${S.gen.kind === 'script' && !S.gen.written ? 'Writing the storyboard…' : `Making frame ${cur.i + 1}…`}</b><span id="nxGenMsg">${E(S.gen.msg || '')}</span><small>This can take a few minutes. You can keep working; frames appear here as they are ready.</small><button class="nx-btn ghost" data-stopgen style="margin-top:6px">${I('x')}Stop generating</button></div>` : `<div class="nx-ph0"><b>This frame isn't generated yet</b>Click <i>Generate next 10 frames</i> below to see it here.</div>`) : `<iframe id="nxBigFr" title="Frame ${cur.i + 1}" src="/preview/${P.id}/${encodeURIComponent(cur.f.id)}?v=${ver(cur.f.id)}"></iframe>`;
   const stage = S.strip === 'grid'
-    ? `<div class="nx-allg">${its.map((x, i) => `<div class="nx-gcard${i === si ? ' on' : ''}${x.f && fsel.has(String(x.f.id)) ? ' sel' : ''}" data-pick="${i}" role="button" tabindex="0"${x.f ? ` data-fid="${E(x.f.id)}"` : ''}${x.f?.imported ? ` draggable="true" data-fmove="${E(x.f.id)}" data-tip="Drag to move it among the frames"` : ''}><span class="im${x.ph ? ' nx-shim' : ''}">${thumb(x)}${x.f?.imported ? `<span class="nx-impb">${I('imported')}Imported</span>` : ''}${x.f ? `<span class="nx-gck" aria-hidden="true">${I('check')}</span><button class="nx-gopen" data-gopen="${i}" data-tip="Edit layers of this frame (or double-click it)">${I('pencil')}Edit</button>` : ''}</span><span><b>Frame ${x.i + 1}</b> · ${x.f ? E(frameType(x.f)) : 'To generate'}</span></div>`).join('')}</div>${fselBar()}`
+    ? `<div class="nx-allg">${its.map((x, i) => `<div class="nx-gcard${i === si ? ' on' : ''}${x.f && fsel.has(String(x.f.id)) ? ' sel' : ''}" data-pick="${i}" role="button" tabindex="0"${x.f ? ` data-fid="${E(x.f.id)}"` : ''}${x.f?.imported ? ` draggable="true" data-fmove="${E(x.f.id)}" data-tip="Drag to move it among the frames"` : ''}><span class="im${x.ph ? ' nx-shim' : ''}">${thumb(x)}${x.f?.imported ? `<span class="nx-impb">${I('imported')}Imported</span>` : ''}${x.f ? `<span class="nx-gck" aria-hidden="true">${I('check')}</span><button class="nx-gopen" data-gopen="${i}" data-tip="Edit layers of this frame (or double-click it)">${I('pencil')}Edit</button>` : ''}</span><span><b>${E(frameName(x.f, x.i + 1))}</b> · ${x.f ? E(frameType(x.f)) : 'To generate'}</span></div>`).join('')}</div>${fselBar()}`
     : `<div class="nx-bigw" id="nxBigW"><div class="nx-col"><div class="nx-tools" id="nxTools"><button class="nx-ib" id="nxUndo" data-undo data-tip="Undo">${I('undo')}</button><button class="nx-ib" id="nxRedo" data-redo data-tip="Redo">${I('redo')}</button><span class="sep"></span><button class="nx-btn dark" data-edit ${cur?.f ? '' : 'disabled'} data-tip="${E(editTip())}">${I('pencil')}Edit layers</button><button class="nx-ib" data-fdel1 ${cur?.f ? '' : 'disabled'} aria-label="Delete" data-tip="${fsel.size > 1 ? `Delete the ${fsel.size} picked frames` : 'Delete this frame'}">${I('trash')}</button><span class="sep"></span><button class="nx-ib" data-zoom="-1" data-tip="Zoom out">${I('minus')}</button><button class="fit" data-zoom="0" data-tip="Fit the frame">Fit</button><button class="nx-ib" data-zoom="1" data-tip="Zoom in">${I('plus')}</button></div>
        ${S.banner ? `<div class="nx-banner ${S.banner.cls}">${E(S.banner.text)}</div>` : ''}
        <div class="nx-big" id="nxBig">${bigInner}</div><div class="nx-cap" id="nxCap">${cap}</div></div></div>
@@ -1538,7 +1568,7 @@ function chooseLayerFrames() {
   const ver = id => frameVer[id] || 0;
   const w = win({
     title: toAnimate() ? 'Send some frames to Animate' : 'Make layers for some frames', ok: SEND(), wide: true, text: toAnimate() ? 'Pick the frames to animate. Each goes to Animate as a layered PSD.' : 'Pick the frames LA Studio should turn into layered PSDs.',
-    body: `<div class="nx-lpick-h"><button class="nx-tbtn" data-lall>Select all</button><span class="nx-dim" data-lcount></span></div><div class="nx-lpick">${fs.map((f, i) => `<button type="button" class="nx-lpk${pick.has(String(f.id)) ? ' on' : ''}" data-lid="${E(f.id)}"><span class="im"><img loading="lazy" alt="" src="${thumbUrl(P.id, f.id, ver(f.id) + '_' + Math.round(P.updated_at || 0), 280)}"><i class="nx-ck">${I('check')}</i></span><span>Frame ${i + 1}</span></button>`).join('')}</div>`,
+    body: `<div class="nx-lpick-h"><button class="nx-tbtn" data-lall>Select all</button><span class="nx-dim" data-lcount></span></div><div class="nx-lpick">${fs.map((f, i) => `<button type="button" class="nx-lpk${pick.has(String(f.id)) ? ' on' : ''}" data-lid="${E(f.id)}"><span class="im"><img loading="lazy" alt="" src="${thumbUrl(P.id, f.id, ver(f.id) + '_' + Math.round(P.updated_at || 0), 280)}"><i class="nx-ck">${I('check')}</i></span><span>${E(frameName(f, i + 1))}</span></button>`).join('')}</div>`,
     onOk: async () => { if (!pick.size) { toast('Pick at least one frame', { err: true }); return false; } const order = fs.map(f => String(f.id)).filter(id => pick.has(id)); setTimeout(() => makeLayers(order), 0); },
   });
   const sync = () => {
@@ -2762,7 +2792,7 @@ async function scriptTab() {
   const ver = id => frameVer[id] || 0;
   const thumb = x => x.f ? `<img loading="lazy" alt="" src="${thumbUrl(P.id, x.f.id, ver(x.f.id) + '_' + Math.round(P.updated_at || 0), 160)}" onerror="this.style.visibility='hidden'">` : '';
   const grp = (g, i) => { if (g.x.todo) return tkTodoHTML(g); if (G.tk) i = its.indexOf(g.x); const x = g.x, on = i === si;
-    return `<div class="nx-grp${on ? ' on' : ''}${x.ph ? ' todo' : ''}${x.f?.tk_from ? ' nx-tkf' : ''}" ${x.f ? `data-efr="${E(x.f.id)}"` : ''}><div class="nx-gh"><span class="nx-gth${x.ph ? ' nx-shim' : ''}">${thumb(x)}</span><b>Frame ${x.i + 1}</b>${x.ph ? '<span class="nx-gt dash">To generate</span>' : `<span class="nx-gt">${E(frameType(x.f))}${x.f.tk_from ? ' · <em>Toolkit</em>' : ''}</span>`}</div>${g.lines.map(l => `<p class="nx-ln" data-sline title="Click to copy"><time>${l.t != null ? mmss(l.t) : ''}</time><span>${E(l.text)}</span></p>`).join('')}</div>`; };
+    return `<div class="nx-grp${on ? ' on' : ''}${x.ph ? ' todo' : ''}${x.f?.tk_from ? ' nx-tkf' : ''}" ${x.f ? `data-efr="${E(x.f.id)}"` : ''}><div class="nx-gh"><span class="nx-gth${x.ph ? ' nx-shim' : ''}">${thumb(x)}</span><b>${E(frameName(x.f, x.i + 1))}</b>${x.ph ? '<span class="nx-gt dash">To generate</span>' : `<span class="nx-gt">${E(frameType(x.f))}${x.f.tk_from ? ' · <em>Toolkit</em>' : ''}</span>`}</div>${g.lines.map(l => `<p class="nx-ln" data-sline title="Click to copy"><time>${l.t != null ? mmss(l.t) : ''}</time><span>${E(l.text)}</span></p>`).join('')}</div>`; };
   box.innerHTML = `<div class="nx-lines nx-elines">${G.list.map(grp).join('')}</div>`;
   box.querySelector('.nx-grp.on')?.scrollIntoView({ block: 'start' });
 }
@@ -2827,10 +2857,10 @@ function decorateEdit() {
 }
 function editTopBar() {
   const ui = q1('#editModeApp .edit-mode-top .nx-ui'); if (!ui || !P) return;
-  const i = studioFrames().findIndex(f => f.id === selectedFrameId);
+  const fs = studioFrames(), i = fs.findIndex(f => f.id === selectedFrameId);
   const c = chOfP();
-  const crumb = inProject() ? `<div class="nx-crumb"><button data-eback2>Frames</button>${I('chev')}<b>Frame ${i + 1}</b></div>`
-    : `<div class="nx-crumb"><button data-ehome>Graphics</button>${I('chev')}<button data-ech style="display:inline-flex;align-items:center;gap:6px"><span class="nx-mark">${LOGO[c.id]}</span>${c.name}</button>${I('chev')}<button data-eback2>${E(P.name)}</button>${I('chev')}<b>Frame ${i + 1}</b></div>`;
+  const crumb = inProject() ? `<div class="nx-crumb"><button data-eback2>Frames</button>${I('chev')}<b>${E(frameName(fs[i], i + 1))}</b></div>`
+    : `<div class="nx-crumb"><button data-ehome>Graphics</button>${I('chev')}<button data-ech style="display:inline-flex;align-items:center;gap:6px"><span class="nx-mark">${LOGO[c.id]}</span>${c.name}</button>${I('chev')}<button data-eback2>${E(P.name)}</button>${I('chev')}<b>${E(frameName(fs[i], i + 1))}</b></div>`;
   ui.innerHTML = `<button class="nx-round" data-eback aria-label="Back to the frames" data-tip="Back to the frames">${I('back')}</button>${crumb}<span class="nx-sp"></span><button class="nx-btn ghost" data-resetall data-tip="Every frame will revert to its original state.">${I('reset')}Reset all</button>${exportSplit()}${EMBED ? `<div class="nx-split"><button class="nx-btn primary" id="laSendEd" data-edsend data-tip="${toAnimate() ? 'This frame goes to Animate as a layered PSD, with its groups' : 'LA Studio turns this frame into a layered PSD'}" class="tip-l">${SEND()}</button><button class="nx-btn primary car" data-edsendmenu aria-label="${SEND()}: more frames" data-tip="More frames" class="tip-l">${I('down')}</button></div>` : ''}`;
   ui.onclick = e => {
     const t = e.target;
@@ -2850,7 +2880,7 @@ function editCaption() {
   const cap = q1('#nxECap'); if (!cap || !P) return;
   const fs = studioFrames(), i = fs.findIndex(f => f.id === selectedFrameId); if (i < 0) { cap.innerHTML = ''; return; }
   const G = groups(fs.map((f, k) => ({ f, i: k }))), tm = frameTimes(G.list)[i] || {};
-  cap.innerHTML = `<b>Frame ${i + 1}</b><span>${[tm.s != null ? `${mmss(tm.s)}${tm.e != null ? '–' + mmss(tm.e) : ''}` : '', frameType(fs[i])].filter(Boolean).join(' · ')}</span>`;
+  cap.innerHTML = `<b class="nx-fname" data-frename="${E(fs[i].id)}" data-tip="Double-click to rename">${E(frameName(fs[i], i + 1))}</b><button class="nx-ib sm nx-fren" data-frename="${E(fs[i].id)}" aria-label="Rename frame" data-tip="Rename this frame">${I('pencil')}</button><span>${[tm.s != null ? `${mmss(tm.s)}${tm.e != null ? '–' + mmss(tm.e) : ''}` : '', frameType(fs[i])].filter(Boolean).join(' · ')}</span>`;
 }
 function stripDecor() {
   const el = q1('#editFrameStrip'); if (!el || !P) return;
@@ -3342,7 +3372,7 @@ window.nxBoot = async function () {
   renameProject = () => P && renameVideo({ id: P.id, name: P.name });
   deleteProject = () => P && delVideos([P.id]);
   laStartPanel = laProjectStart;
-  frameLabel = fid => 'Frame ' + (Math.max(0, studioFrames().findIndex(f => f.id === fid)) + 1);
+  frameLabel = fid => { const fs = studioFrames(), k = Math.max(0, fs.findIndex(f => f.id === fid)); return (fs[k]?.frame_name || '').trim() || 'Frame ' + (k + 1); };
   selectFrame = fid => { selectedFrameId = fid; S.phSel = null; render(); };
   setWorkspaceLoading = (on, msg) => { S.bg = on ? (msg || 'Working…') : ''; if (P && !editModeOpen) updateDock();
     const full = on && /export|download|zip/i.test(msg || '');   // an export / download: a full-screen veil so it is clear something is downloading
