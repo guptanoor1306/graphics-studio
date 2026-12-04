@@ -269,6 +269,11 @@ async def cache_headers(request, call_next):
         await asyncio.to_thread(asset_gen.restore_one, m.group(1), m.group(2))   # not restored yet after a deploy
     response = await call_next(request)
     path = request.url.path
+    if path.startswith(("/themes/", "/static/")) and re.search(r"\.(woff2?|ttf|otf|eot)$", path, re.I) \
+            and "access-control-allow-origin" not in response.headers:
+        # exports render each frame with set_content (no origin): a browser loads a font from another origin only with
+        # this header, so without it every export drew its text in the server's fallback font
+        response.headers["Access-Control-Allow-Origin"] = "*"
     if path.startswith("/api/") or path == "/" or path.startswith("/preview/"):
         response.headers["Cache-Control"] = "no-store, must-revalidate"
         response.headers["Pragma"] = "no-cache"

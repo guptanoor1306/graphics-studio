@@ -40,7 +40,7 @@ FLATTEN_JS = r"""(overlay) => {
 }"""
 
 
-EXPORT_V = "items-8"   # raise when what the export page holds changes: frames cached before are made again
+EXPORT_V = "items-8f"   # raise when what the export page holds changes: frames cached before are made again
 
 PSD_NAMES_JS = r"""() => {
   const tag = document.getElementById('psd-names'); if (!tag) return 0;
