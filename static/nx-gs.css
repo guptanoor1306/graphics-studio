@@ -1070,3 +1070,5 @@ body.nx .nx-fl textarea{border:1px solid var(--line);border-radius:10px;padding:
 .nx-fren svg{width:13px;height:13px}
 *:hover>.nx-fren,.nx-fren:focus-visible{opacity:1}
 .nx-fname-in{font:inherit;font-weight:600;border:1px solid #0071E3;border-radius:6px;padding:1px 6px;min-width:220px;outline:none;box-shadow:0 0 0 3px rgba(0,113,227,.15)}
+.nx-fname.saving{color:#6E6E73;display:inline-flex;align-items:center;gap:8px}
+.nx-fname-spin{width:12px!important;height:12px!important;border-width:2px!important;margin:0!important;flex:0 0 auto}

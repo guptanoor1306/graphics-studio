@@ -641,11 +641,13 @@ function renameFrame(fid, el) {
   const finish = async keep => { if (done) return; done = true;
     let v = inp.value.trim(); if (v === `Frame ${n}`) v = '';
     if (!keep || v === old) { el.textContent = frameName(f, n); return; }
+    el.innerHTML = `${E(v || `Frame ${n}`)}<span class="nx-spin nx-fname-spin" aria-label="Saving"></span>`; el.classList.add('saving');   // the new name at once, saving beside it
     try { const r = await api(`/api/projects/${P.id}/frames/${encodeURIComponent(fid)}/label`, { method: 'POST', body: JSON.stringify({ label: v }) });
       if (v) f.frame_name = v; else delete f.frame_name; if (r.project?.updated_at) P.updated_at = r.project.updated_at;   // in place: Edit layers keeps its frame objects
       if (editModeOpen) { editCaption(); const cb = q1('.nx-crumb b:last-child'); if (cb) cb.textContent = frameName(f, n); } else render();
       toast(v ? `Renamed to “${v}”` : 'Name cleared'); }
-    catch (e) { el.textContent = frameName(f, n); toast(e.message || String(e), { err: true }); } };
+    catch (e) { el.textContent = frameName(f, n); toast(e.message || String(e), { err: true }); }
+    finally { el.classList.remove('saving'); el.querySelector('.nx-fname-spin')?.remove(); } };
   inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); finish(true); } else if (e.key === 'Escape') { e.preventDefault(); finish(false); } });
   inp.addEventListener('blur', () => finish(true));
   inp.addEventListener('click', e => e.stopPropagation());
