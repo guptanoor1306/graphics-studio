@@ -588,9 +588,38 @@ def frame_page(
 ):
     if isinstance(frame, dict) and isinstance(frame.get("page"), str) and frame["page"].strip():
         html = frame["page"]          # a frame made editable as a fixed design: its own page, no kit render
+        html = _with_kit_fonts(theme, html)
     else:
         html = _kit_frame_html(theme, frame, look, edit, all_frames, spec, overlay)
     return _finish_frame_page(theme, html, base_href, edit)
+
+
+_KIT_FONTS: dict[str, str] = {}
+
+
+def _kit_font_faces(theme: str) -> str:
+    """The kit's own fonts (@font-face rules of its stylesheets, pointing at its font files)."""
+    if theme not in _KIT_FONTS:
+        tpl = THEMES / theme / "templates"
+        rules = []
+        for css in sorted(tpl.glob("*.css")) if tpl.is_dir() else []:
+            for m in re.finditer(r"@font-face\s*\{[^}]*\}", css.read_text(errors="ignore")):
+                rules.append(re.sub(r"url\(\s*(['\"]?)(?![a-z]+:|/)([^)'\"]+)\1\s*\)",
+                                    lambda u: f'url("/themes/{theme}/templates/{u.group(2)}")', m.group(0)))
+        _KIT_FONTS[theme] = "\n".join(dict.fromkeys(rules))
+    return _KIT_FONTS[theme]
+
+
+def _with_kit_fonts(theme: str, html: str) -> str:
+    """A fixed design or imported page names the kit's fonts (Inter…) but does not load them: in the team's browser they
+    may be installed, in the export's they are not, so text fell back to another font. The kit's fonts go into the page."""
+    faces = _kit_font_faces(theme)
+    if not faces or "data-kit-fonts" in html:
+        return html
+    tag = f"<style data-kit-fonts>{faces}</style>"
+    if re.search(r"<head[^>]*>", html, re.I):
+        return re.sub(r"(<head[^>]*>)", lambda m: m.group(1) + tag, html, count=1, flags=re.I)
+    return tag + html
 
 
 def _kit_frame_html(theme, frame, look, edit, all_frames, spec, overlay):
