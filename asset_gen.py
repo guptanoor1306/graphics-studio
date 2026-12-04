@@ -525,7 +525,58 @@ def todo_descriptions(spec: dict) -> list[str]:
 
 
 def _qa_on() -> bool:
-    return os.environ.get("STUDIO_ASSET_QA", "1") != "0"
+    """Claude's style check of each new picture: off unless asked (STUDIO_ASSET_QA=1). The free check for a leftover
+    coloured background still runs (gemini_image / leftover_key)."""
+    return os.environ.get("STUDIO_ASSET_QA", "0") == "1"
+
+
+_STOP = {"a", "an", "the", "of", "with", "and", "or", "in", "on", "for", "to", "its", "is", "at", "by", "from", "small",
+         "big", "large", "simple", "flat", "icon", "illustration", "picture", "image", "style", "background",
+         "transparent", "cut", "out", "cutout", "showing", "shows", "kit", "house", "colour", "color", "png", "svg",
+         "front", "view", "one", "two", "some", "that", "this", "used", "use", "moment", "tag", "tags"}
+
+
+def _words(t: str) -> set[str]:
+    return {w[:-1] if w.endswith("s") and len(w) > 4 else w for w in re.findall(r"[a-z]+", str(t).lower())
+            if len(w) > 2 and w not in _STOP}
+
+
+def kit_match(theme: str, desc: str) -> str | None:
+    """A picture the kit (or the team, in Skill configuration) already has for this description, found by its words:
+    no AI. Most of what a storyboard asks for ("a stack of coins", "an open vault") is in the kit already."""
+    want = _words(desc)
+    if not want:
+        return None
+    cands: list[tuple[str, str]] = []
+    try:
+        import skill_config
+        off = skill_config.hidden_paths(theme) if skill_config.enabled(theme) else set()
+        cands += [(a["path"], f"{a['path']} {a.get('label', '')} {a['use']}") for a in skill_config.builtin_assets(theme)
+                  if a["path"] not in off]
+        if skill_config.enabled(theme):
+            cands += [(r["path"], f"{r['name']} {r.get('body') or ''}") for r in skill_config.items(theme, "asset")
+                      if r.get("is_on") and r.get("path")]
+    except Exception:
+        pass
+    if not cands:   # a kit with no picture list: its files, by their names
+        root = THEMES / theme / "assets"
+        for p_ in root.rglob("*") if root.is_dir() else []:
+            if p_.suffix.lower() in (".png", ".svg", ".webp", ".jpg") and not ({"gen", "uploads", "plates"} & set(p_.relative_to(root).parts)):
+                rel = p_.relative_to(root).as_posix()
+                cands.append((rel, rel))
+    best, best_s = None, 0.0
+    for path, text in cands:
+        have = _words(text)
+        hit = len(want & have)
+        if not hit:
+            continue
+        sc = hit / len(want)
+        if not ((hit >= 2 or len(want) == 1) and sc >= 0.6):
+            continue
+        sc -= 0.01 * len(have - want)          # the more specific picture wins a tie (magnifier over character magnifier)
+        if sc > best_s and (THEMES / theme / "assets" / path).is_file():
+            best, best_s = path, sc
+    return best
 
 
 def make_one(theme: str, desc: str, force: bool = False) -> tuple[str, str, str]:
@@ -539,6 +590,9 @@ def make_one(theme: str, desc: str, force: bool = False) -> tuple[str, str, str]
         hit = lookup(theme, desc)
         if hit:
             return hit, "library", ""
+        hit = kit_match(theme, desc)          # the kit's own picture for it: no AI
+        if hit:
+            return hit, "kit", ""
     errors = []
     if gemini_key():
         try:

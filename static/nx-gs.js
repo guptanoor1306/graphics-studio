@@ -1736,7 +1736,10 @@ const nxRCL = function () {
   const psdNames = {}, nameKey = r => /^locked:/.test(r.mfPath || '') ? '#' + r.idx : (r.mfPath || '#' + r.idx);   // the names this list shows: the PSD's layers get them too
   const LOCKED = { kit: 'Drawn by the kit. Make all layers editable to change it here, or describe the change in Prompt.', plate: 'The presenter photo: change it in the Anchor tab.', decor: 'Kit decoration: move or remove it in Prompt.', background: 'The background of the frame.' };
   const rowName = (r, k, el) => {   // "Blue bar", "Orange line", "Coins stack" instead of "Shape · Shape"
-    const generic = !k.name || k.name === k.type || /^(shape|decoration|drawing|polyline|polygon|path|rect|line|circle|ellipse|g|div|span|block|layer|html)$/i.test(k.name);
+    if (el && /^\d+$/.test(String(k.name || '').trim())) {   // a card or item named by its place ("0", "1"): by its words
+      const w = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim().split(' ').slice(0, 4).join(' ').slice(0, 40);
+      if (w) return w; }
+    const generic = !k.name || k.name === k.type || /^(shape|decoration|drawing|polyline|polygon|path|rect|line|circle|ellipse|g|div|span|block|layer|html|abs|el|image|picture)$/i.test(k.name);
     return (el && el.getAttribute('aria-label')) || (generic && el && !/^(Text|Picture|Image)$/i.test(k.type) ? shapeName(el) || k.name : generic && el && /^(Picture|Image)$/i.test(k.type) ? picName(el) || k.name : k.name);
   };
   rows.forEach(r => { const k = layerKind(r.label), lk = /^locked:(.*)$/.exec(r.mfPath || ''); if (k.type === 'Text') return;
