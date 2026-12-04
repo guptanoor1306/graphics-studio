@@ -606,8 +606,22 @@ def _kit_font_faces(theme: str) -> str:
             for m in re.finditer(r"@font-face\s*\{[^}]*\}", css.read_text(errors="ignore")):
                 rules.append(re.sub(r"url\(\s*(['\"]?)(?![a-z]+:|/)([^)'\"]+)\1\s*\)",
                                     lambda u: f'url("/themes/{theme}/templates/{u.group(2)}")', m.group(0)))
-        _KIT_FONTS[theme] = "\n".join(dict.fromkeys(rules))
+        rules = list(dict.fromkeys(rules))
+        # Mac / Windows system fonts a design made elsewhere often names with no fallback after them ("SF Pro",
+        # "Helvetica Neue", -apple-system): the export's browser has none of them and drew the text in a serif font.
+        # They are given the kit's own font instead.
+        fam = re.search(r"font-family\s*:\s*['\"]?([^;'\"}]+)", rules[0]).group(1).strip() if rules else ""
+        if fam:
+            own = [r for r in rules if re.search(r"font-family\s*:\s*['\"]?" + re.escape(fam) + r"['\"]?\s*[;}]", r)]
+            for alias in _SYSTEM_FONTS:
+                rules += [re.sub(r"font-family\s*:\s*[^;}]+", f'font-family:"{alias}"', r, count=1) for r in own]
+        _KIT_FONTS[theme] = "\n".join(rules)
     return _KIT_FONTS[theme]
+
+
+_SYSTEM_FONTS = ("-apple-system", "BlinkMacSystemFont", "SF Pro", "SF Pro Display", "SF Pro Text", "San Francisco",
+                 "Helvetica Neue", "HelveticaNeue", "Segoe UI", "Avenir", "Avenir Next", "Roboto", "Open Sans",
+                 "Lato", "Poppins", "Montserrat", "Inter var", "Inter Variable", "InterVariable", "Inter Display")
 
 
 def _with_kit_fonts(theme: str, html: str) -> str:
@@ -616,7 +630,9 @@ def _with_kit_fonts(theme: str, html: str) -> str:
     faces = _kit_font_faces(theme)
     if not faces or "data-kit-fonts" in html:
         return html
-    tag = f"<style data-kit-fonts>{faces}</style>"
+    fam = re.search(r"font-family\s*:\s*['\"]?([^;'\"}]+)", faces)
+    base = f":where(html){{font-family:'{fam.group(1).strip()}',sans-serif}}:where(table){{font-family:inherit}}" if fam else ""   # text with no font named: the kit's, never the browser's serif
+    tag = f"<style data-kit-fonts>{base}{faces}</style>"
     if re.search(r"<head[^>]*>", html, re.I):
         return re.sub(r"(<head[^>]*>)", lambda m: m.group(1) + tag, html, count=1, flags=re.I)
     return tag + html
