@@ -2396,6 +2396,8 @@ async def edit(pid: int, fid: str, req: Request):
     if is_zo_theme_name(p["theme"]) or not is_mf_theme_name(p["theme"]):
         new = normalize_cards_items(new)
     new = sentence_case.frames([new], p.get("script") or "", only_new_from=before)[0]   # new words in sentence case; the team's own stay
+    if isinstance(before, dict) and before.get("frame_name") and isinstance(new, dict):
+        new["frame_name"] = before["frame_name"]      # the name the team gave it stays through edits and regenerates
     spec["frames"][i] = new
     note = f"{fid}: {(ask or 'reference')[:80]}"
     (await _db_call(save, pid, who(req), note, spec=spec))
@@ -2625,6 +2627,28 @@ async def skill_kit_picture(theme: str, req: Request):
         raise HTTPException(404, "Not one of this kit's pictures.")
     await asyncio.to_thread(skill_config.set_builtin, theme, path, bool(b.get("on")), who(req))
     return {"view": await asyncio.to_thread(skill_config.view, theme)}
+
+
+@app.post("/api/projects/{pid}/frames/{fid}/label")
+async def frame_label(pid: int, fid: str, req: Request):
+    """A frame's own name (shown in place of "Frame 5"); empty clears it."""
+    b = await req.json()
+    label = re.sub(r"\s+", " ", str(b.get("label") or "")).strip()[:80]
+    p = await _db_call(load, pid)
+    spec = dict(p.get("spec") or {})
+    frames = list(spec.get("frames") or [])
+    i = next((k for k, f in enumerate(frames) if isinstance(f, dict) and str(f.get("id")) == fid), None)
+    if i is None:
+        raise HTTPException(404, "That frame is not in this video any more.")
+    f = dict(frames[i])
+    if label:
+        f["frame_name"] = label
+    else:
+        f.pop("frame_name", None)
+    frames[i] = f
+    spec["frames"] = frames
+    await _db_call(save, pid, who(req), f"renamed frame {fid}" + (f" to {label}" if label else " (name cleared)"), spec=spec)
+    return {"project": await _db_call(load, pid)}
 
 
 @app.post("/api/projects/{pid}/frames/delete")

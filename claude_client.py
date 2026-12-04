@@ -1418,6 +1418,8 @@ def merge_fixes(spec: dict, result: dict) -> tuple[dict, list[str]]:
             continue
         fr = {**fx["frame"], "id": fid}
         fr = sentence_case.frames([fr], only_new_from=frames[by_id[fid]] if fid in by_id else [])[0]
+        if fid in by_id and frames[by_id[fid]].get("frame_name"):
+            fr["frame_name"] = frames[by_id[fid]]["frame_name"]
         if fid in by_id:
             frames[by_id[fid]] = fr
         else:

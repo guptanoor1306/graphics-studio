@@ -15,7 +15,7 @@ _SKIP_KEYS = {
     "id", "type", "t", "src", "asset", "bg", "why", "note", "notes", "vo", "time", "plate", "plate_own", "psd_names",
     "icon", "pill_icon", "decorset", "page", "kit_frame", "mode", "layout", "align", "anchor", "font", "color",
     "colour", "fill", "stroke", "shape", "kind", "style", "cls", "class", "path", "img", "image", "prop", "props",
-    "plate_id", "gen", "prompt", "sb", "storyboard", "tag", "pos", "fsz", "theme", "look", "url", "href", "lang",
+    "plate_id", "gen", "frame_name", "prompt", "sb", "storyboard", "tag", "pos", "fsz", "theme", "look", "url", "href", "lang",
 }
 _NAMES = {
     "zerodha", "varsity", "kite", "coin", "console", "rainmatter", "zero1", "gift", "city", "india", "indian", "indians",
