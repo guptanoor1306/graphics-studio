@@ -1260,12 +1260,17 @@ window.storyboardCsvFile = storyboardCsvFile;
 function frameFileNames(ids, stem) {
   const at = frameStartMap();
   const safe = s => String(s).replace(/[^\w.-]+/g, '_');
-  const byId = new Map(studioFrames().map(f => [String(f.id), f])), used = new Map();
+  const order = studioFrames(), byId = new Map(order.map(f => [String(f.id), f])), used = new Map();
+  /* a frame with no time of its own (an imported one, placed among the others): the time of the frame before it, so its
+     file sorts where it sits in the video */
+  const secOf = id => { const v = at[id] ?? frameTimestampSec(id, P.storyboard); return v != null && !isNaN(v) ? v : null; };
+  const carried = {}; let last = null;
+  order.forEach(f => { const id = String(f.id), v = ID_IS_TIME.test(id) ? null : secOf(id); if (v != null) last = v; else if (!ID_IS_TIME.test(id) && last != null) carried[id] = last; });
   const once = n => { const k = n.toLowerCase(), c = (used.get(k) || 0) + 1; used.set(k, c); return c > 1 ? `${n}_${c}` : n; };
   return ids.map(id => {
     const nm = byId.get(String(id))?.frame_name;
     if (typeof nm === 'string' && nm.trim()) return once(safe(nm.trim()).replace(/^_+|_+$/g, '') || safe(id));   // the name the team gave it, as it is
-    const sec = at[id] ?? frameTimestampSec(id, P.storyboard);
+    const sec = secOf(id) ?? carried[id];
     const t = ID_IS_TIME.test(id) ? id.match(ID_IS_TIME)[0].replace(':', '.') : sec != null && !isNaN(sec) ? `${Math.floor(sec / 60)}.${String(Math.floor(sec % 60)).padStart(2, '0')}` : '';
     return t ? `${t}_${stem}_${safe(id)}` : `${stem}_${safe(id)}`;
   });
