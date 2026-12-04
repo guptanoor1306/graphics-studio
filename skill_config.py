@@ -28,11 +28,11 @@ KITS = {
         "rules": ("SKILL.md", "references/studio_brief.md", "references/app_storyboard_overrides.md",
                   "references/spec_format.md", "references/deep/style_guide.md"),
         "kit_pictures": True, "ref": "path"},
-    # the ZO skill draws its illustrations itself in each frame's HTML: the kit's cut-outs are shown for reference only,
-    # and an added picture goes into the HTML as <img src="/themes/…">
+    # the ZO skill writes each frame's HTML: its cut-outs (assets/INDEX.md is not in what Claude reads) are offered here,
+    # with a rule to use one where it fits instead of drawing; pictures go into the HTML as <img src="/themes/…">
     "zo-product-graphics": {
         "rules": ("SKILL.md",),
-        "kit_pictures": False, "ref": "url"},
+        "kit_pictures": True, "ref": "url", "offer_kit": True},
 }
 RULE_FILES = {k: v["rules"] for k, v in KITS.items()}
 
@@ -67,6 +67,21 @@ def _rows(c, sql, params=()):
 
 
 # ------------------------------------------------------------------ the kit's own
+_SIZES: dict[str, str] = {}
+
+
+def _size(p: pathlib.Path) -> str:
+    k = str(p)
+    if k not in _SIZES:
+        try:
+            from PIL import Image
+            with Image.open(p) as im:
+                _SIZES[k] = f"{im.width}x{im.height}"
+        except Exception:
+            _SIZES[k] = ""
+    return _SIZES[k]
+
+
 def builtin_assets(theme: str) -> list[dict]:
     """The kit's pictures from assets/INDEX.md: one row each (path, size, what it is for). A table (MF, Varsity English)
     or, for ZO, "name — what it is · tags" lines under "## Category" (the file is illus/<name>.png)."""
@@ -87,7 +102,8 @@ def builtin_assets(theme: str) -> list[dict]:
             for ext in ("png", "jpg", "webp", "svg"):
                 rel = f"illus/{m.group(1)}.{ext}"
                 if (THEMES / theme / "assets" / rel).exists():
-                    out.append({"path": rel, "label": m.group(1), "size": "", "use": m.group(2).strip(), "cat": cat})
+                    out.append({"path": rel, "label": m.group(1), "size": _size(THEMES / theme / "assets" / rel),
+                                "use": m.group(2).strip(), "cat": cat})
                     break
         return out
     for line in lines:
@@ -236,9 +252,24 @@ def prompt_extra(theme: str) -> str:
         return ""
     pics = [r for r in items(theme, "asset") if r.get("is_on")]
     rules = [r for r in items(theme, "rule") if r.get("is_on")]
-    if not pics and not rules:
+    kit = []
+    if KITS[theme].get("offer_kit"):
+        off = hidden_paths(theme)
+        kit = [a for a in builtin_assets(theme) if a["path"] not in off]
+    if not pics and not rules and not kit:
         return ""
-    out = ["===== Added by the team (Skill configuration) ====="]
+    out = []
+    if kit:
+        out.append("===== Kit pictures (assets/INDEX.md) =====\n"
+                   "Ready-made illustrations in this channel's style. Where one fits the moment, use it instead of drawing an "
+                   "illustration: <img src=\"URL\" style=\"position:absolute;left:…px;top:…px;width:…px\"> (keep its proportions). "
+                   "Size is how big it was in its video (pixels on the 1920x1080 frame): use it at about that size, at most 1.5x, "
+                   "as larger blurs. Draw your own only when none of these, and none added by the team below, fits.\n"
+                   "| URL | size | what it is · tags |\n|---|---|---|")
+        out += [f"| /themes/{theme}/assets/{a['path']} | {a['size']} | {a['use']} |" for a in kit]
+    if not pics and not rules:
+        return "\n".join(out)
+    out.append("===== Added by the team (Skill configuration) =====")
     if pics and KITS[theme].get("ref") == "url":
         out.append("Pictures added for this channel. Use one where it fits, as an image in the frame's html: "
                    "<img src=\"URL\" style=\"position:absolute;left:…px;top:…px;width:…px\"> (keep its proportions; "

@@ -31,5 +31,8 @@ def test_zo_and_varsity_english(tmp_path, monkeypatch):
     sc.set_builtin("varsity-english", "setA/coins_stack.png", False, "Noor")
     zo = claude_client.theme_rules(pathlib.Path("themes") / "zo-product-graphics")
     assert '/themes/zo-product-graphics/assets/gen/piggy.png' in zo and "<img" in zo
+    assert "/themes/zo-product-graphics/assets/illus/gold_bars.png" in zo        # the kit's cut-outs are offered
+    sc.set_builtin("zo-product-graphics", "illus/gold_bars.png", False, "Noor")
+    assert "illus/gold_bars.png" not in claude_client.theme_rules(pathlib.Path("themes") / "zo-product-graphics")
     ve = claude_client.theme_rules(pathlib.Path("themes") / "varsity-english")
     assert "c3 for the presenter" in ve and "setA/coins_stack.png" not in ve.split("===== assets/INDEX.md")[1].split("=====")[0]

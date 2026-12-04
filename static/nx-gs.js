@@ -485,7 +485,7 @@ async function skillWin(theme, tab = 'pics', kits = null) {
       <div class="nx-lab">Added by the team <span class="nx-skn">${v.added.length}</span></div>
       ${mine.length ? `<div class="nx-skgrid">${mine.map(r => `<div class="nx-skcard${r.on ? '' : ' off'}">${pic(r.url)}<div class="tx"><b>${E(r.name)}</b><p>${E(r.body)}</p>${by(r)}</div><div class="ac">${tog(r.on, `data-skon="${r.id}"`)}<button class="nx-ib sm" data-skdel="${r.id}" aria-label="Remove" data-tip="Remove from the skill">${I('trash')}</button></div></div>`).join('')}</div>`
         : `<p class="nx-skempty">${q ? 'No added picture matches.' : 'Nothing added yet. Pictures you add here are used in new frames and in Prompt, like the kit’s own.'}</p>`}
-      <div class="nx-lab" style="margin-top:22px">In the kit <span class="nx-skn">${v.kit.length}</span>${v.kit_switch ? '' : '<small> · for reference: this skill draws its illustrations itself in each frame, so these cut-outs are not offered to Claude. Pictures added above are.</small>'}</div>
+      <div class="nx-lab" style="margin-top:22px">In the kit <span class="nx-skn">${v.kit.length}</span>${v.theme === 'zo-product-graphics' ? '<small> · Claude uses one of these where it fits, and draws its own only when none does</small>' : ''}</div>
       <div class="nx-skgrid">${kit.map(a => `<div class="nx-skcard${a.on ? '' : ' off'}">${pic(a.url)}<div class="tx"><b>${E(a.path.split('/').pop().replace(/\.[^.]+$/, '').replace(/_/g, ' '))}</b><p>${E(a.use.replace(/\*\*/g, ''))}</p><small class="nx-skby">${[a.size, a.cat || 'kit'].filter(Boolean).map(E).join(' · ')}</small></div>${v.kit_switch ? `<div class="ac">${tog(a.on, `data-skkit="${E(a.path)}"`)}</div>` : ''}</div>`).join('')}</div>`;
   };
   const paneRules = () => `
