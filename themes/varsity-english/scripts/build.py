@@ -475,12 +475,17 @@ def _kit_module(name):
     import importlib.util
     import sys as _sys
     key = f've_{name}'
-    if key not in _sys.modules:
-        spec = importlib.util.spec_from_file_location(key, os.path.join(KIT, 'scripts', f'{name}.py'))
-        mod = importlib.util.module_from_spec(spec)
-        _sys.modules[key] = mod
-        spec.loader.exec_module(mod)
+    with _KIT_MODULE_LOCK:   # two previews at once: the second must not get the module before it has finished loading
+        if key not in _sys.modules:
+            spec = importlib.util.spec_from_file_location(key, os.path.join(KIT, 'scripts', f'{name}.py'))
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            _sys.modules[key] = mod
     return _sys.modules[key]
+
+
+import threading as _threading
+_KIT_MODULE_LOCK = _threading.RLock()
 
 
 def _char_html(it, f, fss, side, idx, edit, data_attrs, cast, keep_apart):

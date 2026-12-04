@@ -55,6 +55,7 @@ def preview_base() -> str:
 
 def preview_url(pid: int, fid: str) -> str:
     return f"{preview_base()}/preview/{pid}/{quote(str(fid), safe='')}"
+os.environ["STUDIO_WEB"] = "1"   # kit builds write web paths (../assets/…), never file://, inside the server
 app = FastAPI(title="Graphics Studio")
 # LA Studio runs on each computer (127.0.0.1:8770, staging 8771) and reads the hierarchy / links from here.
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
@@ -444,7 +445,18 @@ def _raise_claude_gateway(exc: BaseException) -> None:
 
 # ------------------------------------------------------------------ theme engine
 _mods = {}
+_BUILDER_LOCK = threading.Lock()
+
+
 def builder(theme):
+    m = _mods.get(theme)
+    if m is not None:
+        return m
+    with _BUILDER_LOCK:   # two previews loading kits at once popped each other's helpers mid-import ("Preview render failed: 'charrig'")
+        return _load_builder(theme)
+
+
+def _load_builder(theme):
     if theme not in _mods:
         p = THEMES / theme / "scripts" / "build.py"
         # kits share helper names (scenes.py, charrig.py, render.py): each kit gets its own, not the first kit's that loaded
@@ -646,31 +658,26 @@ def _with_kit_fonts(theme: str, html: str) -> str:
 def _kit_frame_html(theme, frame, look, edit, all_frames, spec, overlay):
     mod = builder(theme)
     render = mod.frame_html
-    prev_studio_web = os.environ.get("STUDIO_WEB")
-    if is_hindi_theme_name(theme):
-        os.environ["STUDIO_WEB"] = "1"
-    try:
-        cattr = getattr(mod, "CAST", None)
-        # Hindi build uses module-global CAST; concurrent /preview iframes would clear each other without a lock.
-        if is_hindi_theme_name(theme) and isinstance(cattr, dict):
-            with _HINDI_CAST_LOCK:
-                prev_cast = dict(cattr)
-                try:
-                    cattr.clear()
-                    cattr.update(_hindi_merged_cast(spec if isinstance(spec, dict) else None, frame))
-                    html = _invoke_frame_html(
-                        render, frame, look, edit, all_frames, overlay=overlay
-                    )
-                finally:
-                    cattr.clear()
-                    cattr.update(prev_cast)
-        else:
-            html = _invoke_frame_html(render, frame, look, edit, all_frames, overlay=overlay)
-    finally:
-        if prev_studio_web is None:
-            os.environ.pop("STUDIO_WEB", None)
-        else:
-            os.environ["STUDIO_WEB"] = prev_studio_web
+    # STUDIO_WEB=1 (set once when the server starts) makes the Hindi kits write picture paths the browser can load
+    # (../assets/…) instead of file:// paths for the command-line build. It used to be switched on and off around each
+    # render: two renders at once switched it off under each other and a preview came out with file:// paths.
+    os.environ["STUDIO_WEB"] = "1"
+    cattr = getattr(mod, "CAST", None)
+    # Hindi build uses module-global CAST; concurrent /preview iframes would clear each other without a lock.
+    if is_hindi_theme_name(theme) and isinstance(cattr, dict):
+        with _HINDI_CAST_LOCK:
+            prev_cast = dict(cattr)
+            try:
+                cattr.clear()
+                cattr.update(_hindi_merged_cast(spec if isinstance(spec, dict) else None, frame))
+                html = _invoke_frame_html(
+                    render, frame, look, edit, all_frames, overlay=overlay
+                )
+            finally:
+                cattr.clear()
+                cattr.update(prev_cast)
+    else:
+        html = _invoke_frame_html(render, frame, look, edit, all_frames, overlay=overlay)
     return html
 
 
