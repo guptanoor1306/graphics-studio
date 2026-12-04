@@ -2590,6 +2590,8 @@ async def skill_kit_picture(theme: str, req: Request):
     _skill_theme(theme)
     b = await req.json()
     path = str(b.get("path") or "")
+    if not skill_config.KITS[theme].get("kit_pictures"):
+        raise HTTPException(400, "This skill does not use the kit's pictures, so there is nothing to switch off.")
     if path not in {a["path"] for a in skill_config.builtin_assets(theme)}:
         raise HTTPException(404, "Not one of this kit's pictures.")
     await asyncio.to_thread(skill_config.set_builtin, theme, path, bool(b.get("on")), who(req))

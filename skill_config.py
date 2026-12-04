@@ -18,12 +18,23 @@ import uuid
 
 ROOT = pathlib.Path(__file__).parent
 THEMES = ROOT / "themes"
-KITS = {"varsity-mf-graphics"}          # the kits that have it (one channel first, then the rest)
-
-# the skill's own rule files shown in the window (read-only), per kit: what Claude reads, in that order
-RULE_FILES = {
-    "varsity-mf-graphics": ("SKILL.md", "references/studio_brief.md", "references/style_guide.md", "references/spec_format.md"),
+# the kits that have it, and per kit: the skill files shown (read only: what Claude reads, in that order), whether Claude
+# reads the kit's picture list (then a kit picture can be switched off), and how a frame points at an added picture
+KITS = {
+    "varsity-mf-graphics": {
+        "rules": ("SKILL.md", "references/studio_brief.md", "references/style_guide.md", "references/spec_format.md"),
+        "kit_pictures": True, "ref": "path"},
+    "varsity-english": {
+        "rules": ("SKILL.md", "references/studio_brief.md", "references/app_storyboard_overrides.md",
+                  "references/spec_format.md", "references/deep/style_guide.md"),
+        "kit_pictures": True, "ref": "path"},
+    # the ZO skill writes each frame's HTML: its cut-outs (assets/INDEX.md is not in what Claude reads) are offered here,
+    # with a rule to use one where it fits instead of drawing; pictures go into the HTML as <img src="/themes/…">
+    "zo-product-graphics": {
+        "rules": ("SKILL.md",),
+        "kit_pictures": True, "ref": "url", "offer_kit": True},
 }
+RULE_FILES = {k: v["rules"] for k, v in KITS.items()}
 
 _SCHEMA = """CREATE TABLE IF NOT EXISTS skill_items (
     id TEXT PRIMARY KEY, theme TEXT, kind TEXT, name TEXT, body TEXT, path TEXT, cat TEXT, size TEXT,
@@ -56,13 +67,46 @@ def _rows(c, sql, params=()):
 
 
 # ------------------------------------------------------------------ the kit's own
+_SIZES: dict[str, str] = {}
+
+
+def _size(p: pathlib.Path) -> str:
+    k = str(p)
+    if k not in _SIZES:
+        try:
+            from PIL import Image
+            with Image.open(p) as im:
+                _SIZES[k] = f"{im.width}x{im.height}"
+        except Exception:
+            _SIZES[k] = ""
+    return _SIZES[k]
+
+
 def builtin_assets(theme: str) -> list[dict]:
-    """The kit's pictures from assets/INDEX.md: one row each (path, size, what it is for)."""
+    """The kit's pictures from assets/INDEX.md: one row each (path, size, what it is for). A table (MF, Varsity English)
+    or, for ZO, "name — what it is · tags" lines under "## Category" (the file is illus/<name>.png)."""
     p = THEMES / theme / "assets" / "INDEX.md"
     out = []
     if not p.exists():
         return out
-    for line in p.read_text().splitlines():
+    lines = p.read_text().splitlines()
+    if not any(l.strip().startswith("|") for l in lines):
+        cat = ""
+        for line in lines:
+            if line.startswith("## "):
+                cat = line[3:].strip()
+                continue
+            m = re.match(r"^([a-z0-9_\-]+)\s+[—–-]\s+(.+)$", line.strip(), re.I)
+            if not m:
+                continue
+            for ext in ("png", "jpg", "webp", "svg"):
+                rel = f"illus/{m.group(1)}.{ext}"
+                if (THEMES / theme / "assets" / rel).exists():
+                    out.append({"path": rel, "label": m.group(1), "size": _size(THEMES / theme / "assets" / rel),
+                                "use": m.group(2).strip(), "cat": cat})
+                    break
+        return out
+    for line in lines:
         cells = [x.strip() for x in line.strip().strip("|").split("|")] if line.strip().startswith("|") else []
         if len(cells) < 3 or cells[0] in ("file", "") or set(cells[0]) <= set("-: "):
             continue
@@ -208,10 +252,30 @@ def prompt_extra(theme: str) -> str:
         return ""
     pics = [r for r in items(theme, "asset") if r.get("is_on")]
     rules = [r for r in items(theme, "rule") if r.get("is_on")]
-    if not pics and not rules:
+    kit = []
+    if KITS[theme].get("offer_kit"):
+        off = hidden_paths(theme)
+        kit = [a for a in builtin_assets(theme) if a["path"] not in off]
+    if not pics and not rules and not kit:
         return ""
-    out = ["===== Added by the team (Skill configuration) ====="]
-    if pics:
+    out = []
+    if kit:
+        out.append("===== Kit pictures (assets/INDEX.md) =====\n"
+                   "Ready-made illustrations in this channel's style. Where one fits the moment, use it instead of drawing an "
+                   "illustration: <img src=\"URL\" style=\"position:absolute;left:…px;top:…px;width:…px\"> (keep its proportions). "
+                   "Size is how big it was in its video (pixels on the 1920x1080 frame): use it at about that size, at most 1.5x, "
+                   "as larger blurs. Draw your own only when none of these, and none added by the team below, fits.\n"
+                   "| URL | size | what it is · tags |\n|---|---|---|")
+        out += [f"| /themes/{theme}/assets/{a['path']} | {a['size']} | {a['use']} |" for a in kit]
+    if not pics and not rules:
+        return "\n".join(out)
+    out.append("===== Added by the team (Skill configuration) =====")
+    if pics and KITS[theme].get("ref") == "url":
+        out.append("Pictures added for this channel. Use one where it fits, as an image in the frame's html: "
+                   "<img src=\"URL\" style=\"position:absolute;left:…px;top:…px;width:…px\"> (keep its proportions; "
+                   "size is its full size in pixels):\n| URL | size | what / where it is used |\n|---|---|---|")
+        out += [f"| /themes/{theme}/assets/{r['path']} | {r.get('size') or ''} | {r['name']}: {r.get('body') or ''} |" for r in pics]
+    elif pics:
         out.append("Pictures added to assets/ (use them like the kit's own; paths relative to assets/):\n"
                    "| file | size | what / where it is used |\n|---|---|---|")
         out += [f"| {r['path']} | {r.get('size') or ''} | {r['name']}: {r.get('body') or ''} |" for r in pics]
@@ -227,6 +291,7 @@ def view(theme: str) -> dict:
     return {
         "theme": theme,
         "enabled": enabled(theme),
+        "kit_switch": bool(KITS.get(theme, {}).get("kit_pictures")),
         "kit": [{**a, "on": a["path"] not in off, "url": f"/themes/{theme}/assets/{a['path']}"} for a in builtin_assets(theme)],
         "added": [{**r, "on": bool(r.get("is_on")), "url": f"/themes/{theme}/assets/{r['path']}" if r.get("path") else ""}
                   for r in added if r["kind"] == "asset"],
