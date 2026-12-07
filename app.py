@@ -88,11 +88,6 @@ async def _restore_generated_assets():
             print(f"asset_gen: restored {n} generated asset(s)")
     app.state.restore_task = asyncio.create_task(restore())
 
-    async def embedded():   # imported pages with their pictures written in: kept as kit files (videos open quickly)
-        n = await asyncio.to_thread(externalize_all)
-        if n:
-            print(f"embedded pictures: {n} video(s) checked")
-    app.state.embed_task = asyncio.create_task(embedded())
 
 
 def _z1_frame_gen(spec: dict, frame: dict) -> dict:
@@ -329,7 +324,8 @@ def _episode_transcript_for_project(pid: int) -> dict | None:
     return episode_audio.read_transcript(pid)
 
 
-_EMBED_LOCK = threading.Lock()
+_EMBED_LOCKS: dict[int, threading.Lock] = {}
+_EMBED_GUARD = threading.Lock()
 _BIG_EMBED = re.compile(r"data:[\w.+/-]+;base64,[A-Za-z0-9+/=]{2048}")
 
 
@@ -348,7 +344,9 @@ def _externalize_stored(pid: int, theme: str, spec: dict | None) -> dict | None:
     import importer
     if not isinstance(spec, dict):
         return spec
-    with _EMBED_LOCK:
+    with _EMBED_GUARD:
+        lock = _EMBED_LOCKS.setdefault(pid, threading.Lock())   # one video at a time per video; other videos never wait
+    with lock:
         with connect() as c:
             row = c.execute("select spec from projects where id=?", (pid,)).fetchone()
         if not row or not _has_embedded(row.get("spec"), pid):
@@ -365,24 +363,6 @@ def _externalize_stored(pid: int, theme: str, spec: dict | None) -> dict | None:
         else:
             _EMBED_LEFT.add((pid, len(row["spec"])))
     return spec
-
-
-def externalize_all() -> int:
-    """Startup: every video whose pages still carry embedded pictures (see _externalize_stored)."""
-    try:
-        with connect() as c:
-            rows = c.execute("select id, theme from projects where spec like ?", ("%;base64,%",)).fetchall()
-    except Exception as e:
-        print(f"embedded pictures sweep skipped: {e}")
-        return 0
-    n = 0
-    for r in rows:
-        try:
-            _externalize_stored(r["id"], r["theme"], {})
-            n += 1
-        except Exception as e:
-            print(f"project {r['id']}: embedded pictures kept as they are ({e})")
-    return n
 
 
 def load(pid):
