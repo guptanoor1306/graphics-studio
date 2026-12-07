@@ -3426,6 +3426,7 @@ def export_job_file(pid: int, job_id: str):
 
 @app.get("/api/projects/{pid}/export")
 async def export(pid: int, png: int = 1, only: str = "", names: str = ""):
+    t0 = time.time()
     p = (await _db_call(load, pid))
     try:
         data, fn = await asyncio.to_thread(_export_zip_payload, p, png, only, None, names)
@@ -3438,7 +3439,9 @@ async def export(pid: int, png: int = 1, only: str = "", names: str = ""):
     return Response(
         data,
         media_type="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="{fn}"'},
+        headers={"Content-Disposition": f'attachment; filename="{fn}"',
+                 # DevTools → Timing shows how long the server took; the rest of the time is the download
+                 "Server-Timing": f'render;dur={round((time.time() - t0) * 1000)};desc="made on the server"'},
     )
 
 
