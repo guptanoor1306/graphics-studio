@@ -3322,20 +3322,13 @@ async function downloadExportResponse(r, fallbackName){
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);
  a.download=name;a.click();URL.revokeObjectURL(a.href);
 }
-async function downloadExportJobFile(pid,jobId,fallbackName,tries=4){
- let last;
- for(let i=0;i<tries;i++){
-  try{
-   setWorkspaceLoading(true,i?`Downloading zip (attempt ${i+1}/${tries})…`:'Preparing download…');
-   const r=await fetch(`/api/projects/${pid}/export/jobs/${jobId}/file`,{cache:'no-store'});
-   await downloadExportResponse(r,fallbackName);
-   return;
-  }catch(e){
-   last=e;
-   if(i+1<tries)await sleep(1500*(i+1));
-  }
- }
- throw last;
+async function downloadExportJobFile(pid,jobId,fallbackName){
+ /* the browser downloads the zip itself (its own progress in the downloads bar, nothing held in this page's memory),
+    so the page is free at once: a 60 MB zip on a slow line used to keep "Preparing download…" over the page for minutes */
+ const a=document.createElement('a');
+ a.href=`/api/projects/${pid}/export/jobs/${jobId}/file`;a.download=fallbackName;a.rel='noopener';
+ document.body.appendChild(a);a.click();a.remove();
+ try{window.nxToast?.('Download started — it shows in your browser\'s downloads.')}catch(_){}
 }
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function waitExportJob(pid,jobId,onTick){

@@ -970,6 +970,15 @@ def _thumb_put(key: str, data: bytes) -> None:
 
 
 _THUMB_LOADS: dict[int, tuple[float, float, dict]] = {}
+_THUMB_IDX: dict[tuple[int, str, int], tuple[float, pathlib.Path, float]] = {}   # (video, frame, width) → (updated_at, picture)
+
+
+def _updated_at(pid: int):
+    with connect() as c:
+        r = c.execute("select updated_at from projects where id=?", (pid,)).fetchone()
+    if not r:
+        raise HTTPException(404, "project not found")
+    return r["updated_at"]
 
 
 def _load_for_thumbs(pid: int) -> dict:
@@ -994,6 +1003,11 @@ async def frame_thumb(pid: int, fid: str, w: int = 480):
     """A small picture of one frame for the cards, filmstrip and lists. Cached on disk by the frame's content, so a
     changed frame gets a new picture and an unchanged one is never rendered twice."""
     import hashlib
+    w0 = max(120, min(int(w or 480), 960))
+    ua = await _db_call(_updated_at, pid)
+    known = _THUMB_IDX.get((pid, fid, w0))
+    if known and known[0] == ua and time.time() - known[2] < 600 and known[1].exists():   # 10 min: plates and kits can change too   # unchanged since its picture was made: no need to read the video
+        return Response(known[1].read_bytes(), media_type="image/jpeg", headers={"Cache-Control": "public, max-age=86400"})
     p = (await _db_call(_load_for_thumbs, pid))
     fr = next((f for f in ((p.get("spec") or {}).get("frames") or []) if str(f.get("id")) == fid), None)
     if fr is None:
@@ -1003,6 +1017,9 @@ async def frame_thumb(pid: int, fid: str, w: int = 480):
                                   sort_keys=True, default=str).encode()).hexdigest()[:20]
     path = _THUMB_DIR / f"{pid}_{key}.jpg"
     hdr = {"Cache-Control": "public, max-age=86400"}
+    if len(_THUMB_IDX) > 20000:
+        _THUMB_IDX.clear()
+    _THUMB_IDX[(pid, fid, w)] = (ua, path, time.time())
     if path.exists():
         return Response(path.read_bytes(), media_type="image/jpeg", headers=hdr)
     kept = await asyncio.to_thread(_thumb_get, f"{pid}_{key}")
@@ -1503,7 +1520,7 @@ async def z1_split_route(pid: int, req: Request):
                         if isinstance(gen.get(k), dict) and isinstance(v, dict) and v.get("split") and v["split"].get("of") == gen[k].get("file"):
                             gen[k] = {**gen[k], "split": v["split"]}
                     cur["gen"] = gen
-                    c.execute("update projects set spec=? where id=?", (json.dumps(cur, ensure_ascii=False), pid))
+                    c.execute("update projects set spec=?, updated_at=? where id=?", (json.dumps(cur, ensure_ascii=False), time.time(), pid))
                     c.commit()
             await _db_call(save)
         return rep
@@ -2544,7 +2561,7 @@ def undo(pid: int, req: Request):
         v = c.execute("select * from versions where project_id=? order by id desc limit 1", (pid,)).fetchone()
         if not v:
             raise HTTPException(400, "nothing to undo")
-        c.execute("update projects set spec=?, storyboard=? where id=?", (v["spec"], v["storyboard"], pid))
+        c.execute("update projects set spec=?, storyboard=?, updated_at=? where id=?", (v["spec"], v["storyboard"], time.time(), pid))
         c.execute("delete from versions where id=?", (v["id"],))
         c.commit()
     return load(pid)
