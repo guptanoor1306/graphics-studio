@@ -208,7 +208,15 @@ def inline_assets(html: str, base_dir: pathlib.Path) -> str:
     css_path, css_name = _theme_css(base_dir)
 
     def resolve(url):
-        url = _clean(url)
+        url = _clean(url).replace("&quot;", "").replace("&#39;", "")
+        if not url or len(url) > 1024 or url.startswith(("data:", "http", "#", "//")):   # never a file
+            return None
+        try:
+            return _resolve(url)
+        except OSError:
+            return None
+
+    def _resolve(url):
         p = (base_dir / "scenes" / re.sub(r"^.*?/assets/", "../assets/", url)).resolve()
         if not p.exists() and "/assets/gen/" in url:   # a stored picture or font not back on disk yet (after a deploy)
             try:
@@ -605,6 +613,13 @@ def export_zip(
     files = asyncio.run(_render(pages, want_png, viewport))
     if not files:
         raise ValueError("Export produced no files")
+    # an overlay that looks exactly like the full frame (nothing behind it to leave out) is not sent twice:
+    # in an MF video 9 of 12 overlays were byte-for-byte copies, 15 MB of an 80 MB zip
+    for name in [n for n in files if n.startswith("png/") and n.endswith("_overlay.png")]:
+        full = name[:-len("_overlay.png")] + ".png"
+        if files.get(full) is not None and files[name] == files[full]:
+            files.pop(name, None)
+            files.pop("html_overlay/" + full[len("png/"):-len(".png")] + ".html", None)
     buf: io.BytesIO | None = None if zip_path else io.BytesIO()
     with zipfile.ZipFile(zip_path or buf, "w", zipfile.ZIP_DEFLATED) as z:
         for name, data in files.items():
