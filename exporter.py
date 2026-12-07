@@ -260,7 +260,8 @@ def inline_assets(html: str, base_dir: pathlib.Path) -> str:
         if not p:
             return m.group(0)
         return f"url({m.group(1)}{_data_uri(p)}{m.group(1)})" if m.group(1) == "&quot;" else f"url('{_data_uri(p)}')"
-    html = re.sub(r"""url\(\s*(&quot;|['"]?)((?:(?!&quot;)[^'")])+)\1\s*\)""", fix_url, html)   # style="…url(&quot;…&quot;)" too
+    html = re.sub(r"""url\(\s*(&quot;)((?!data:)[^'")&]{1,2000}?)&quot;\s*\)""", fix_url, html)   # style="…url(&quot;…&quot;)"
+    html = re.sub(r"""url\(\s*(['"]?)([^'")]+)\1\s*\)""", fix_url, html)
     html = re.sub(r'<base [^>]*>', '', html)
     return _only_used_fonts(html)
 
