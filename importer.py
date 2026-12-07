@@ -33,10 +33,73 @@ def _title(name: str) -> str:
     return t[:60] or "Imported graphic"
 
 
+_STORED: dict[str, str] = {}   # the same font or picture in twenty pages is saved once per server run
+
+
 def _store(theme: str, raw: bytes, ext: str, hint: str) -> str:
     import asset_gen
     key = "import:" + hashlib.sha1(raw).hexdigest()[:16] + ":" + hint[:40]
-    return "../assets/" + asset_gen.store(theme, key, raw, ext, "import")
+    if f"{theme}|{key}" in _STORED:
+        return _STORED[f"{theme}|{key}"]
+    out = "../assets/" + asset_gen.store(theme, key, raw, ext, "import")
+    if len(_STORED) > 5000:
+        _STORED.clear()
+    _STORED[f"{theme}|{key}"] = out
+    return out
+
+
+_EXT = {"image/png": "png", "image/jpeg": "jpg", "image/jpg": "jpg", "image/webp": "webp", "image/gif": "gif",
+        "image/svg+xml": "svg", "font/woff2": "woff2", "font/woff": "woff", "font/ttf": "ttf", "font/otf": "otf",
+        "application/font-woff2": "woff2", "application/font-woff": "woff", "application/x-font-ttf": "ttf",
+        "application/x-font-woff": "woff", "application/vnd.ms-fontobject": "eot", "font/sfnt": "ttf"}
+_DATA = re.compile(r"data:([\w.+/-]+);base64,([A-Za-z0-9+/=\s]{2048,})")   # pictures and fonts of 1.5 KB and more
+_DATA_ESC = re.compile(r"data:([\w.+/-]+);base64,((?:[A-Za-z0-9+/=]|&#x2B;|&#43;|&#x3D;|&#61;){2048,})")
+
+
+def externalize(theme: str, page: str) -> str:
+    """A page with its embedded pictures and fonts (data:…;base64, written in by an export or an older import) kept as
+    the kit's stored files (../assets/gen/<file>), so the video's saved data stays small: one exported page carried
+    3 MB of fonts and photos, and a video of twenty imported pages took over a minute to open (and timed out)."""
+    if not isinstance(page, str) or ";base64," not in page:
+        return page
+    done: dict[str, str] = {}
+
+    def keep(m):
+        mime, b64 = m.group(1).lower(), m.group(2)
+        ext = _EXT.get(mime)
+        if not ext:
+            return m.group(0)
+        clean = re.sub(r"\s+", "", b64).replace("&#x2B;", "+").replace("&#43;", "+").replace("&#x3D;", "=").replace("&#61;", "=")
+        if clean in done:
+            return done[clean]
+        try:
+            raw = base64.b64decode(clean, validate=False)
+        except Exception:
+            return m.group(0)
+        if not raw:
+            return m.group(0)
+        try:
+            ref = _store(theme, raw, ext, "embedded")
+        except Exception:
+            return m.group(0)
+        done[clean] = ref
+        return ref
+    out = _DATA.sub(keep, page)
+    if ";base64," in out:
+        out = _DATA_ESC.sub(keep, out)
+    return out
+
+
+def externalize_frames(theme: str, frames) -> int:
+    """externalize() for every page frame of a video; how many pages changed."""
+    n = 0
+    for f in frames or []:
+        if isinstance(f, dict) and isinstance(f.get("page"), str) and ";base64," in f["page"]:
+            new = externalize(theme, f["page"])
+            if new != f["page"]:
+                f["page"] = new
+                n += 1
+    return n
 
 
 def _png(raw: bytes) -> tuple[bytes, int, int]:
@@ -154,6 +217,12 @@ def html_frame(theme: str, name: str, text: str, files: dict[str, bytes] | None 
         mime = mimetypes.guess_type(ref)[0] or "application/octet-stream"
         if mime == "text/css":
             return None
+        ext = _EXT.get(mime) or pathlib.PurePosixPath(ref.split("?")[0]).suffix.lstrip(".").lower()
+        if ext in _EXT.values():
+            try:
+                return _store(theme, raw, ext, pathlib.PurePosixPath(ref).stem)   # kept as the kit's file, not written in
+            except Exception:
+                pass
         return f"data:{mime};base64," + base64.b64encode(raw).decode()
 
     def css_link(m):
@@ -173,7 +242,7 @@ def html_frame(theme: str, name: str, text: str, files: dict[str, bytes] | None 
         text = re.sub(r"<body\b(?![^>]*data-page)", '<body data-page="1"', text, count=1, flags=re.I)
     else:
         text = f'<!doctype html><html><head><meta charset="utf-8"></head><body data-page="1">{text}</body></html>'
-    return {"page": text, "imported": {"name": pathlib.PurePosixPath(name).name, "kind": "html"}}
+    return {"page": externalize(theme, text), "imported": {"name": pathlib.PurePosixPath(name).name, "kind": "html"}}
 
 
 def frames_from_files(theme: str, uploads: list[tuple[str, bytes]], canvas: tuple[int, int]) -> tuple[list[dict], list[str]]:

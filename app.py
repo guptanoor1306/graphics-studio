@@ -88,6 +88,12 @@ async def _restore_generated_assets():
             print(f"asset_gen: restored {n} generated asset(s)")
     app.state.restore_task = asyncio.create_task(restore())
 
+    async def embedded():   # imported pages with their pictures written in: kept as kit files (videos open quickly)
+        n = await asyncio.to_thread(externalize_all)
+        if n:
+            print(f"embedded pictures: {n} video(s) checked")
+    app.state.embed_task = asyncio.create_task(embedded())
+
 
 def _z1_frame_gen(spec: dict, frame: dict) -> dict:
     """The spec.gen entries (picture prompts) a Zero1 Hindi frame uses, without file paths."""
@@ -323,6 +329,62 @@ def _episode_transcript_for_project(pid: int) -> dict | None:
     return episode_audio.read_transcript(pid)
 
 
+_EMBED_LOCK = threading.Lock()
+_BIG_EMBED = re.compile(r"data:[\w.+/-]+;base64,[A-Za-z0-9+/=]{2048}")
+
+
+_EMBED_LEFT: set[tuple[int, int]] = set()   # (video, size) whose embedded pictures are not in pages: left as they are
+
+
+def _has_embedded(spec_text, pid: int = 0) -> bool:
+    return (isinstance(spec_text, str) and ";base64," in spec_text and (pid, len(spec_text)) not in _EMBED_LEFT
+            and bool(_BIG_EMBED.search(spec_text)))
+
+
+def _externalize_stored(pid: int, theme: str, spec: dict | None) -> dict | None:
+    """Imported pages that still carry their pictures and fonts written in (data:…;base64) get them kept as the kit's
+    files, once, straight onto the stored spec (no Undo step, nobody's edit time): the video's data goes from tens of
+    MB to a few hundred KB, so it opens (FD vs Debt took over a minute and the page gave up)."""
+    import importer
+    if not isinstance(spec, dict):
+        return spec
+    with _EMBED_LOCK:
+        with connect() as c:
+            row = c.execute("select spec from projects where id=?", (pid,)).fetchone()
+        if not row or not _has_embedded(row.get("spec"), pid):
+            return json.loads(row["spec"] or "null") if row else spec
+        spec = json.loads(row["spec"])
+        n = importer.externalize_frames(theme, (spec or {}).get("frames") if isinstance(spec, dict) else None)
+        if n:
+            before = len(row["spec"])
+            text = json.dumps(spec, ensure_ascii=False)
+            with connect() as c:
+                c.execute("update projects set spec=? where id=?", (text, pid))
+                c.commit()
+            print(f"project {pid}: {n} page(s) now point at kit files ({before // 1024} KB → {len(text) // 1024} KB)")
+        else:
+            _EMBED_LEFT.add((pid, len(row["spec"])))
+    return spec
+
+
+def externalize_all() -> int:
+    """Startup: every video whose pages still carry embedded pictures (see _externalize_stored)."""
+    try:
+        with connect() as c:
+            rows = c.execute("select id, theme from projects where spec like ?", ("%;base64,%",)).fetchall()
+    except Exception as e:
+        print(f"embedded pictures sweep skipped: {e}")
+        return 0
+    n = 0
+    for r in rows:
+        try:
+            _externalize_stored(r["id"], r["theme"], {})
+            n += 1
+        except Exception as e:
+            print(f"project {r['id']}: embedded pictures kept as they are ({e})")
+    return n
+
+
 def load(pid):
     with connect() as c:
         r = c.execute("select * from projects where id=?", (pid,)).fetchone()
@@ -330,7 +392,14 @@ def load(pid):
         raise HTTPException(404, "project not found")
     d = dict(r)
     d["look"] = json.loads(d["look"] or "{}")
-    d["spec"] = json.loads(d["spec"] or "null")
+    if _has_embedded(d.get("spec"), pid):
+        try:
+            d["spec"] = _externalize_stored(pid, d.get("theme") or "", {})
+        except Exception as e:
+            print(f"project {pid}: embedded pictures kept as they are ({e})")
+            d["spec"] = json.loads(d["spec"] or "null")
+    else:
+        d["spec"] = json.loads(d["spec"] or "null")
     if is_mf_theme_name(d.get("theme") or "") and d.get("spec"):
         d["spec"] = mf_studio.compact_mf_spec_for_studio(d["spec"])
     return _apply_episode_audio_meta(_apply_storyboard_pdf_meta(d))
@@ -402,9 +471,15 @@ def frame_wants_overlay(theme: str, frame: dict) -> bool:
 def save(pid, author, note, version=True, **fields):
     """version=False: a live preview save (no Undo step)."""
     with connect() as c:
-        cur = c.execute("select spec, storyboard from projects where id=?", (pid,)).fetchone()
+        cur = c.execute("select spec, storyboard, theme from projects where id=?", (pid,)).fetchone()
         if not cur:
             raise HTTPException(404, "project not found")
+        if isinstance(fields.get("spec"), dict):   # a page's pictures and fonts are kept as kit files, never written in
+            try:
+                import importer
+                importer.externalize_frames(cur.get("theme") or "", fields["spec"].get("frames"))
+            except Exception as e:
+                print(f"project {pid}: embedded pictures kept as they are ({e})")
         if "look" in fields and isinstance(fields["look"], dict):
             lk = dict(fields["look"])
             if _storyboard_pdf_on_disk(pid) and lk.get("sb_import") != "script":
@@ -914,12 +989,32 @@ def _thumb_put(key: str, data: bytes) -> None:
         pass
 
 
+_THUMB_LOADS: dict[int, tuple[float, float, dict]] = {}
+
+
+def _load_for_thumbs(pid: int) -> dict:
+    """The video for its frame pictures: read once while it is unchanged (a list of 30 thumbnails read the whole video
+    30 times; a big one, 30 × several MB from the database, and opening it waited behind them)."""
+    with connect() as c:
+        r = c.execute("select updated_at from projects where id=?", (pid,)).fetchone()
+    if not r:
+        raise HTTPException(404, "project not found")
+    hit = _THUMB_LOADS.get(pid)
+    if hit and hit[0] == r["updated_at"] and time.time() - hit[1] < 20:   # 20 s: a few writes don't move updated_at
+        return hit[2]
+    p = load(pid)
+    if len(_THUMB_LOADS) > 32:
+        _THUMB_LOADS.clear()
+    _THUMB_LOADS[pid] = (r["updated_at"], time.time(), p)
+    return p
+
+
 @app.get("/api/projects/{pid}/frames/{fid}/thumb.png")
 async def frame_thumb(pid: int, fid: str, w: int = 480):
     """A small picture of one frame for the cards, filmstrip and lists. Cached on disk by the frame's content, so a
     changed frame gets a new picture and an unchanged one is never rendered twice."""
     import hashlib
-    p = (await _db_call(load, pid))
+    p = (await _db_call(_load_for_thumbs, pid))
     fr = next((f for f in ((p.get("spec") or {}).get("frames") or []) if str(f.get("id")) == fid), None)
     if fr is None:
         raise HTTPException(404, "frame not found")

@@ -210,6 +210,12 @@ def inline_assets(html: str, base_dir: pathlib.Path) -> str:
     def resolve(url):
         url = _clean(url)
         p = (base_dir / "scenes" / re.sub(r"^.*?/assets/", "../assets/", url)).resolve()
+        if not p.exists() and "/assets/gen/" in url:   # a stored picture or font not back on disk yet (after a deploy)
+            try:
+                import asset_gen
+                asset_gen.restore_one(base_dir.name, pathlib.PurePosixPath(url).name)
+            except Exception:
+                pass
         if not p.exists():
             p = (base_dir / url.split('/kit/')[-1]).resolve()
         if not p.exists() and url.startswith("../"):
@@ -251,8 +257,10 @@ def inline_assets(html: str, base_dir: pathlib.Path) -> str:
         if url.startswith(("data:", "http", "#")):
             return m.group(0)
         p = resolve(url)
-        return f"url('{_data_uri(p)}')" if p else m.group(0)
-    html = re.sub(r"""url\(\s*(['"]?)([^'")]+)\1\s*\)""", fix_url, html)
+        if not p:
+            return m.group(0)
+        return f"url({m.group(1)}{_data_uri(p)}{m.group(1)})" if m.group(1) == "&quot;" else f"url('{_data_uri(p)}')"
+    html = re.sub(r"""url\(\s*(&quot;|['"]?)((?:(?!&quot;)[^'")])+)\1\s*\)""", fix_url, html)   # style="…url(&quot;…&quot;)" too
     html = re.sub(r'<base [^>]*>', '', html)
     return _only_used_fonts(html)
 
