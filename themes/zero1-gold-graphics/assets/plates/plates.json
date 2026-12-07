@@ -1,0 +1,15 @@
+{
+ "sofa_wide":{"file":"sofa_wide.jpg","anchor":"Gold presenter, sofa set (V1)","framing":"wide, centre","face":[1000,150,1260,420],"shade":"bottom","zone":{"x":120,"y":700,"w":1680,"h":320,"valign":"center","align":"center"}},
+ "sofa_zoom":{"file":"sofa_zoom.jpg","anchor":"sofa set","framing":"slightly closer, centre","face":[1000,120,1280,420],"shade":"bottom","zone":{"x":120,"y":720,"w":1680,"h":300,"valign":"center","align":"center"}},
+ "sofa_wide_b":{"file":"sofa_wide_b.jpg","anchor":"sofa set","framing":"wide, centre, desk at right","face":[1020,180,1270,440],"shade":"bottom","zone":{"x":120,"y":700,"w":1680,"h":320,"valign":"center","align":"center"}},
+ "sofa_hands_knees":{"file":"sofa_hands_knees.jpg","anchor":"sofa set","framing":"hands on knees, centre-right","face":[1030,140,1300,430],"shade":"left","zone":{"x":60,"y":120,"w":900,"h":840,"valign":"center","align":"left"}},
+ "hold_bar":{"file":"hold_bar.jpg","anchor":"sofa set","framing":"medium, left of frame, holding a gold bar","face":[780,60,1080,330],"shade":"right","zone":{"x":1160,"y":120,"w":700,"h":840,"valign":"center","align":"left"}},
+ "closeup_green":{"file":"closeup_green.jpg","anchor":"olive wall close-up","framing":"close-up, left of centre","face":[560,40,1100,620],"shade":"right","zone":{"x":1200,"y":120,"w":660,"h":420,"valign":"center","align":"left"}},
+ "closeup_dark_b":{"file":"closeup_dark_b.jpg","anchor":"olive wall close-up","framing":"close-up, centre-right","face":[740,100,1260,700],"shade":"left","zone":{"x":60,"y":160,"w":640,"h":640,"valign":"center","align":"left"}},
+ "board":{"file":"board.jpg","anchor":"none (top-down board)","framing":"black board on white desk","face":null,"shade":null,"zone":{"x":520,"y":330,"w":1000,"h":620,"valign":"center","align":"left"}},
+ "v2_desk_wide":{"file":"v2_desk_wide.jpg","anchor":"Gold V2 desk set (green sweater)","framing":"wide, centre-right","face":[1080,230,1400,560],"shade":"bottom","zone":{"x":120,"y":740,"w":1680,"h":280,"valign":"center","align":"center"}},
+ "v2_desk_dark":{"file":"v2_desk_dark.jpg","anchor":"V2 desk set","framing":"medium, centre-right","face":[1040,190,1380,470],"shade":"left","zone":{"x":60,"y":120,"w":940,"h":800,"valign":"center","align":"left"}},
+ "v2_portrait_grey":{"file":"v2_portrait_grey.jpg","anchor":"V2 desk set","framing":"portrait crop to sit in the rounded box (see portrait item)","face":null,"shade":null,"zone":{"x":0,"y":0,"w":1920,"h":1080,"valign":"center","align":"center"}},
+ "v2_desk_top":{"file":"v2_desk_top.jpg","anchor":"none (top-down desk, stones on board)","framing":"top-down","face":null,"shade":null,"zone":{"x":60,"y":80,"w":560,"h":900,"valign":"center","align":"left"}},
+ "v2_city_et":{"file":"v2_city_et.jpg","anchor":"none (city skyline backdrop for news cards)","framing":"photo backdrop","face":null,"shade":"left","zone":{"x":75,"y":80,"w":1500,"h":900,"valign":"top","align":"left"}}
+}

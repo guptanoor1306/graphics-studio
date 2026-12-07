@@ -1,0 +1,68 @@
+{
+ "look": {"bg": "dark", "plate": "sofa_wide"},
+ "frames": [
+  {"id": "01-questions", "bg": "dark", "decor": "bars_tl_br", "items": [
+    {"t": "wide", "text": "3 Question", "size": 104},
+    {"t": "pills", "items": ["Is a crash really here?", "Should you buy gold or silver now?", "Best strategy for a market crash"], "size": 66, "min_w": 1080}
+  ]},
+  {"id": "02-factors-row", "bg": "black", "items": [
+    {"t": "tiles", "items": [{"t": "Interest|Rates"}, {"t": "Real Bond|Yields"}, {"t": "US|Dollar"}, {"t": "Geopolitical|Factors"}]}
+  ]},
+  {"id": "03-factor-1", "bg": "dark", "items": [
+    {"t": "tiles", "style": "big", "active": 0, "items": [{"t": "Interest|Rates"}, {"t": "Real Bond|Yields"}, {"t": "US|Dollar"}, {"t": "Geopolitical|Factors"}]}
+  ]},
+  {"id": "04-yield-table", "bg": "cream", "decor": "corners", "items": [
+    {"t": "table", "title": "U.S. 10-Year Bond Yield", "head": ["S.No", "Date", "Value"], "hl": 2,
+     "rows": [["1", "10 Nov 2026", "4.98%"], ["2", "11 Nov 2026", "5.02%"], ["3", "12 Nov 2026", "5.10%"], ["4", "13 Nov 2026", "5.15%"], ["5", "16 Nov 2026", "5.12%"]]},
+    {"t": "source", "text": "U.S. Federal Bank", "tiny": true}
+  ]},
+  {"id": "05-bar-chart", "bg": "cream", "decor": "bars_br", "items": [
+    {"t": "heading", "text": "Central bank gold buying", "align": "left", "size": 54},
+    {"t": "bars", "items": [{"label": "2021", "value": 450, "display": "450t", "muted": true}, {"label": "2022", "value": 1080, "display": "1,080t"}, {"label": "2023", "value": 1037, "display": "1,037t"}, {"label": "2024", "value": 1045, "display": "1,045t"}], "h": 560},
+    {"t": "source", "text": "World Gold Council"}
+  ]},
+  {"id": "06-line-chart", "bg": "pale", "items": [
+    {"t": "heading", "text": "Sensex 1998 to 2025 YTD", "align": "left", "size": 70, "sub": "13.5% CAGR, 156 times in 39+ years"},
+    {"t": "line", "values": [8, 7, 9, 12, 14, 20, 26, 13, 20, 25, 22, 27, 32, 30, 38, 48, 31, 55, 70, 62, 85, 88], "min": 5, "max": 95,
+     "y_labels": ["10,000", "30,000", "50,000", "70,000", "90,000"], "x_labels": ["2001", "2007", "2013", "2019", "2025"],
+     "tags": [{"at": 7, "text": "Global Financial Crisis|Decline: -61%"}, {"at": 16, "text": "Corona Pandemic|Decline: -38%", "y": 120}]},
+    {"t": "source", "text": "Funds India", "dark": true}
+  ]},
+  {"id": "07-chapter", "bg": "dark", "decor": "chapter", "fit": false, "zone": {"x": 440, "y": 200, "w": 1040, "h": 640}, "items": [
+    {"t": "chapter", "no": "Chapter I", "title": "What is Happening|With Gold?"}
+  ]},
+  {"id": "08-strategy", "bg": "black", "items": [
+    {"t": "strategy", "title": "Strategy 1", "name": "Buy On Dips", "next": [{"title": "Strategy 2", "name": "Monthly Investing"}]}
+  ]},
+  {"id": "09-explained", "mode": "osa", "plate": "sofa_wide", "zone": {"x": 84, "y": 800, "w": 1650, "h": 200, "valign": "center", "align": "left"}, "items": [
+    {"t": "explained", "text": "When central banks raise interest rates, borrowing money becomes more expensive, so people tend to spend less."}
+  ]},
+  {"id": "10-lower-third", "mode": "osa", "plate": "sofa_zoom", "items": [
+    {"t": "text", "text": "Gold is a **Store of Value**", "size": 84, "weight": 600, "face": "fun"}
+  ]},
+  {"id": "11-keyword-right", "mode": "osa", "plate": "hold_bar", "items": [
+    {"t": "text", "text": "Gold is a", "size": 60, "weight": 300, "align": "left"},
+    {"t": "slab", "text": "Store|of Value", "size": 120}
+  ]},
+  {"id": "12-news", "bg": "dark", "items": [
+    {"t": "news", "brand": "The Economic Times", "date": "Nov 27, 2026", "headline": "JPMorgan sees Nifty50 at 30,000|by 2026 in bullish", "body": "On the global front, JP Morgan highlighted a potential catalyst in the form of a US-India trade resolution.", "highlight": "JP Morgan highlighted a", "source": "economictimes.indiatimes.com", "size": 96}
+  ]},
+  {"id": "13-title-word", "bg": "cream", "decor": "bars_tl_br", "items": [
+    {"t": "slab", "text": "GOLD", "size": 380, "foil": true},
+    {"t": "text", "text": "The metal everyone wants", "size": 64, "weight": 300}
+  ]},
+  {"id": "14-three-investors", "bg": "ink", "items": [
+    {"t": "investors", "items": [
+      {"label": "Lucky Investor", "img": "investor_lucky", "w": 356, "h": 516, "dy": 70},
+      {"label": "Regular Investor", "img": "investor_regular", "w": 430, "h": 620, "fs": 44},
+      {"label": "Unlucky Investor", "img": "investor_unlucky", "w": 356, "h": 516}]}
+  ]},
+  {"id": "15-person-ab", "bg": "pale", "items": [
+    {"t": "persons", "a": {"name": "Person A", "img": "person_a_card"}, "b": {"name": "Person B", "img": "person_b_card"}}
+  ]},
+  {"id": "16-data-frame", "bg": "cream", "decor": "corners", "items": [{"t": "dataframe"}]},
+  {"id": "17-social", "mode": "osa", "plate": "sofa_wide", "shade": false, "zone": {"x": 400, "y": 760, "w": 1100, "h": 200, "valign": "center", "align": "center"}, "items": [
+    {"t": "social", "handle": "Zero1 by Zerodha"}
+  ]}
+ ]
+}

@@ -518,10 +518,13 @@
     let s = 1;
     if (cs.transform && cs.transform !== "none") { try { const m = new DOMMatrix(cs.transform); if (Math.abs(m.b) < 1e-3 && Math.abs(m.c) < 1e-3) s = m.a || 1; } catch (_) {} }
     let k = parentScale(el);
-    if (Math.abs(k - 1) > 0.01 && el.dataset.zoItem != null && document.getElementById("stage")) {
+    const stageEl = document.getElementById("stage");
+    if (stageEl && ((Math.abs(k - 1) > 0.01 && el.dataset.zoItem != null) ||
+        (el.dataset.stageItem != null && el.parentElement !== stageEl))) {
+      /* (a kit item marked data-stage-item - OG Gold - always moves onto the stage: its saved place is on the canvas) */
       /* a ZO block inside a box the kit scaled to fit: it moves onto the stage itself, keeping its size on screen as its
          own scale, so it no longer depends on the box (which re-fits once the block leaves it) */
-      document.getElementById("stage").appendChild(el);
+      stageEl.appendChild(el);
       el.dataset.zoStage = "1";
       s = s * k; k = 1;
       el.style.transformOrigin = "center center";

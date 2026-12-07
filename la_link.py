@@ -30,6 +30,7 @@ CHANNELS = [
     ]},
     {"id": "zero1", "name": "Zero1", "colour": "#C96442", "kits": [
         {"theme": "zero1-hindi-graphics", "label": "Zero1 Hindi", "form": "lf"},
+        {"theme": "zero1-gold-graphics", "label": "OG Gold", "form": "lf"},
         {"theme": "zero1-reel-graphics", "label": "Zero1 Reels", "form": "sf"},
     ]},
 ]

@@ -80,6 +80,13 @@ def is_hindi_fa_theme(theme_dir: pathlib.Path) -> bool:
     return theme_dir.name == "varsity-hindi-fa-graphics"
 
 
+GOLD_THEME = "zero1-gold-graphics"      # Zero1 · OG Gold
+
+
+def is_gold_theme(theme_dir: pathlib.Path) -> bool:
+    return theme_dir.name == GOLD_THEME
+
+
 def is_hindi_theme(theme_dir: pathlib.Path) -> bool:
     return is_hindi_charts_theme(theme_dir) or is_hindi_fa_theme(theme_dir)
 
@@ -145,6 +152,16 @@ def theme_rules(theme_dir: pathlib.Path) -> str:
             "references/studio_brief.md",
             "references/storyboard_rules.md",
             "scenes/example_spec.json",
+            "assets/INDEX.md",
+        )
+    elif is_gold_theme(theme_dir):
+        rels = (
+            "SKILL.md",
+            "references/spec_format.md",
+            "references/storyboard_rules.md",
+            "references/style_guide.md",
+            "references/video_breakdowns.md",
+            "examples/example_spec.json",
             "assets/INDEX.md",
         )
     else:
@@ -246,6 +263,62 @@ ZO_SB_TOOL = {
         "required": ["storyboard", "spec"],
     },
 }
+GOLD_ITEM_TYPES = ("heading", "text", "slab", "wide", "pills", "chips", "source", "explained", "sticker", "social", "news",
+                   "table", "dtable", "stats", "bars", "line", "tiles", "strategy", "chapter", "chroma", "dataframe",
+                   "persons", "investors", "yt", "portrait", "row", "img", "html")
+GOLD_SB_TOOL = {
+    "name": "submit_storyboard",
+    "description": "Return the OG Gold storyboard and spec.json (frames with mode fss|osa|ost and items[] from spec_format.md).",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "storyboard": {"type": "string"},
+            "spec": {
+                "type": "object",
+                "properties": {
+                    "look": {"type": "object"},
+                    "frames": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {"type": "object", "required": ["id", "items"], "additionalProperties": True},
+                    },
+                },
+                "required": ["frames"],
+            },
+        },
+        "required": ["storyboard", "spec"],
+    },
+}
+
+
+def _gold_issues(spec: dict) -> list[str]:
+    import json as _json
+    plates = {}
+    try:
+        plates = _json.loads((pathlib.Path(__file__).parent / "themes" / GOLD_THEME / "assets" / "plates" / "plates.json").read_text())
+    except Exception:
+        pass
+    issues: list[str] = []
+    for f in (spec or {}).get("frames") or []:
+        if not isinstance(f, dict):
+            continue
+        fid = f.get("id") or "?"
+        mode = f.get("mode", "fss")
+        if mode not in ("fss", "osa", "ost"):
+            issues.append(f'Frame "{fid}": mode must be fss, osa or ost.')
+        if mode in ("osa", "ost") and plates and (f.get("plate") or (spec.get("look") or {}).get("plate")) not in plates:
+            issues.append(f'Frame "{fid}": plate must be one of {", ".join(sorted(plates))}.')
+        items = f.get("items") or []
+        if not items:
+            issues.append(f'Frame "{fid}": add items[] (see spec_format.md).')
+        for it in items:
+            t = it.get("t") if isinstance(it, dict) else None
+            if t not in GOLD_ITEM_TYPES:
+                issues.append(f'Frame "{fid}": item type "{t}" is not in the kit — use one of spec_format.md\'s items.')
+                break
+    return issues
+
+
 HI_FA_SB_TOOL = {
     "name": "submit_storyboard",
     "description": "Return Varsity Hindi Elements storyboard and spec.json (frames with mode fss|osa|osa_center|blur|takeaways and els[]).",
@@ -573,6 +646,20 @@ _REEL_ROLE = (
     "Every FSS/OST/anchor beat needs a renderable frame (type fss, html, ost, or anchor) with complete html."
 )
 
+_GOLD_ROLE = (
+    "You are the Zero1 · OG Gold graphics designer in the skill below (Zero1 by Zerodha's Gold IP: gold, silver, markets, "
+    "macro and investor-psychology videos with a presenter). You run inside Graphics Studio (web app), not a chat: ignore "
+    "setup, the CLI build, QA sheets and zip steps; the app renders every frame with the kit's build.py and gold.css. "
+    "Return storyboard + spec via submit_storyboard. Canvas 1920x1080. Frames: mode fss (full-screen slide on bg dark | "
+    "black | ink | cream | pale | white | chroma, decor presets in the corners) or osa / ost over a presenter plate from "
+    "assets/plates/plates.json. Every frame has items[] whose t is one of the kit's items in references/spec_format.md "
+    "(heading, text, slab, wide, pills, chips, source, explained, sticker, social, news, table, dtable, stats, bars, line, "
+    "tiles, strategy, chapter, chroma, dataframe, persons, investors, yt, portrait, row, img, html). Assets by bare name "
+    "from assets/INDEX.md. Footage, B-roll and screen captures are storyboard rows only, never frames. Copy numbers "
+    "exactly, Indian grouping, no \"~\"; a Source pill whenever a number comes from outside."
+)
+
+
 _HI_FA_ROLE = (
     "You are the Varsity Hindi Elements graphics designer (Fundamental Analysis, Futures, and story-driven FA IP) in the skill below. "
     "You run inside Graphics Studio (web app), not a chat: ignore local CLI build, zip delivery, and contact-sheet steps — only return storyboard + spec via submit_storyboard. "
@@ -623,6 +710,8 @@ def _system(theme_dir, ttl: str | None = None):
         role = _REEL_ROLE
     elif is_zo_product_theme(theme_dir):
         role = _ZO_ROLE
+    elif is_gold_theme(theme_dir):
+        role = _GOLD_ROLE
     elif is_hindi_fa_theme(theme_dir):
         role = _HI_FA_ROLE
     elif is_hindi_charts_theme(theme_dir):
@@ -990,6 +1079,8 @@ def spec_quality_issues(spec: dict, storyboard: str = "", *, theme: str = "", st
         return _z1h_issues(spec)
     if theme == "varsity-mf-graphics":
         return mf_picture_issues(spec)
+    if theme == GOLD_THEME:
+        return _gold_issues(spec)
     if theme == "varsity-hindi-fa-graphics":
         issues: list[str] = []
         _fa_modes = {"fss", "osa", "osa_center", "blur", "takeaways"}
@@ -1685,7 +1776,7 @@ def finalize_spec(theme_dir: pathlib.Path, spec: dict, storyboard: str, look: di
             sp["look"].setdefault("plate", look["plate"])
         return sp
     if (is_z1_hindi_theme(theme_dir) or is_hindi_fa_theme(theme_dir) or is_hindi_charts_theme(theme_dir)
-            or is_mf_theme(theme_dir)):
+            or is_mf_theme(theme_dir) or is_gold_theme(theme_dir)):
         return spec
     return enrich_spec(_merge_user_look(spec, look or {}), storyboard or "")
 
@@ -1788,6 +1879,15 @@ def _pdf_batch_rules(theme_dir: pathlib.Path, look: dict) -> str:
             "shot's text, on the following page. The image model gets that picture as its main reference.\n"
             "- Shots the VD says reuse a set ('#3 wala hi frame') reuse the same gen key (or a _b key with the change). "
             "Reuse asset:plates/<file> only when a past set truly matches.\n"
+            "Follow SKILL.md + spec_format.md + storyboard_rules.md.\n"
+        )
+    if is_gold_theme(theme_dir):
+        return (
+            "GRAPHICS STUDIO RULES (Zero1 · OG Gold, the team's storyboard is the source of truth — SKILL.md Step 1b):\n"
+            "- One frame per FSS and per OST / OSA item, in PDF order; frame id = the SB's number / timestamp (5.37, 2.15; "
+            "build states 5.37_b). B-roll, news footage, screen captures → storyboard rows only.\n"
+            "- frames: mode fss (bg + decor) or osa / ost with a plate from plates.json; items[] per spec_format.md.\n"
+            "- Highlighted SB lines are the design brief; the plain paragraph is the voice-over. Follow the script on facts.\n"
             "Follow SKILL.md + spec_format.md + storyboard_rules.md.\n"
         )
     if is_hindi_fa_theme(theme_dir):
@@ -2254,6 +2354,25 @@ def _storyboard(
         out = _call_storyboard(theme_dir, msg, sb_tool=Z1H_SB_TOOL)
         out = patch_until_clean(theme_dir, out, "zero1-hindi-graphics", script)
         return out
+    if is_gold_theme(theme_dir):
+        msg = _inject_transcript(
+            (
+            f"Notes: {notes or 'none'}\n\n"
+            "GRAPHICS STUDIO RULES (Zero1 · OG Gold):\n"
+            "- First storyboard line: the hero (gold) and the order of sections (SKILL.md Step 2).\n"
+            "- storyboard: one row per beat \"~m:ss – FSS / OST / anchor note / footage / SC – <line> → <frame id>\" "
+            "(no → for beats with no designed frame). Anchor notes give the exact on-screen text.\n"
+            "- spec.frames: one per designed beat, id = its timestamp m.ss (0.24, 1.06; a second state 1.06_b), mode fss or "
+            "osa / ost (with plate), items[] per spec_format.md, patterns from examples/example_spec.json.\n"
+            "- spec.look: {\"bg\": \"dark\", \"plate\": <the main presenter plate>}.\n"
+            "- Density: about one designed frame per 60–90 spoken words; anchor frames ≈ 1 per 150 words.\n\n"
+            f"SCRIPT:\n{script}"
+            ),
+            episode_transcript,
+        )
+        out = _call_storyboard(theme_dir, msg, sb_tool=GOLD_SB_TOOL)
+        out = patch_until_clean(theme_dir, out, GOLD_THEME, script)
+        return out
     if is_hindi_fa_theme(theme_dir):
         msg = _inject_transcript(
             (
@@ -2500,8 +2619,8 @@ def edit_frame(
                               gen_entries or {})
     if is_zo_product_theme(theme_dir) and isinstance(frame.get("html"), str) and frame["html"].strip():
         return _edit_zo_html_frame(theme_dir, frame, ask, ref_image, regenerate, storyboard_line)
-    if is_mf_theme(theme_dir) or is_zo_product_theme(theme_dir):
-        kit = "Product IP" if is_zo_product_theme(theme_dir) else "MF"
+    if is_mf_theme(theme_dir) or is_zo_product_theme(theme_dir) or is_gold_theme(theme_dir):
+        kit = "Product IP" if is_zo_product_theme(theme_dir) else ("OG Gold" if is_gold_theme(theme_dir) else "MF")
         sb_excerpt = (storyboard_full or "")[:6000]
         if regenerate:
             msg = (

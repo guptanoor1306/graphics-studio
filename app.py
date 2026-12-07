@@ -445,6 +445,8 @@ def frame_wants_overlay(theme: str, frame: dict) -> bool:
         return (frame.get("mode") or "fss") == "fss"
     if is_mf_theme_name(theme):
         return frame.get("type") in MF_OVERLAY_TYPES
+    if theme == "zero1-gold-graphics":          # OG Gold: a frame with no mode is a full-screen slide
+        return (frame.get("mode") or "fss") == "fss"
     return frame.get("mode") == "fss"
 
 

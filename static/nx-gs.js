@@ -48,9 +48,9 @@ LOGO.zo = LOGO.varsity;   // ZO's logo has not been supplied yet (handoff: open 
 const CH = [
   { id: 'varsity', name: 'Varsity', c: '#A78BFA', line: 'English, Mutual Fund, Hindi Charts and Hindi Elements', kits: ['varsity-english', 'varsity-mf-graphics', 'varsity-hindi-graphics', 'varsity-hindi-fa-graphics'] },
   { id: 'zo', name: 'ZO', c: '#387ED1', line: 'Product and IPO videos: FSS, OSA, OST and TOS frames', kits: ['zo-product-graphics', 'zo-ipo-graphics'] },
-  { id: 'zero1', name: 'Zero1', c: '#F5B400', line: 'Hindi long form and vertical Reels', kits: ['zero1-hindi-graphics', 'zero1-reel-graphics'] },
+  { id: 'zero1', name: 'Zero1', c: '#F5B400', line: 'Hindi long form, OG Gold and vertical Reels', kits: ['zero1-hindi-graphics', 'zero1-gold-graphics', 'zero1-reel-graphics'] },
 ];
-const KIT = { 'varsity-english': 'English', 'varsity-mf-graphics': 'Mutual Fund', 'varsity-hindi-graphics': 'Hindi – Charts', 'varsity-hindi-fa-graphics': 'Hindi – Elements', 'zo-product-graphics': 'Product', 'zo-ipo-graphics': 'IPO', 'zero1-hindi-graphics': 'Long form', 'zero1-reel-graphics': 'Reels' };
+const KIT = { 'varsity-english': 'English', 'varsity-mf-graphics': 'Mutual Fund', 'varsity-hindi-graphics': 'Hindi – Charts', 'varsity-hindi-fa-graphics': 'Hindi – Elements', 'zo-product-graphics': 'Product', 'zo-ipo-graphics': 'IPO', 'zero1-hindi-graphics': 'Long form', 'zero1-gold-graphics': 'OG Gold', 'zero1-reel-graphics': 'Reels' };
 const chOfTheme = t => CH.find(c => c.kits.includes(t));
 const chById = id => CH.find(c => c.id === String(id || '').toLowerCase() || c.name.toLowerCase() === String(id || '').toLowerCase());
 const kitsOf = c => (c?.kits || []).filter(t => !themes.length || themes.includes(t));
@@ -541,7 +541,7 @@ async function skillWin(theme, tab = 'pics', kits = null) {
 }
 
 /* ---------------- windows (B7, B8) ---------------- */
-function lookFor(theme) { return (isKitTheme(theme) || isZoProduct(theme) || theme === 'zero1-hindi-graphics') ? { look_line: '' } : { props: [...DEFAULT_PROPS] }; }
+function lookFor(theme) { return theme === 'zero1-gold-graphics' ? { bg: 'dark', plate: 'sofa_wide' } : (isKitTheme(theme) || isZoProduct(theme) || theme === 'zero1-hindi-graphics') ? { look_line: '' } : { props: [...DEFAULT_PROPS] }; }
 function chPills(sel) { return `<div class="nx-chseg" role="radiogroup">${CH.filter(c => kitsOf(c).length).map(c => `<button type="button" class="nx-chpill${sel === c.id ? ' on' : ''}" data-pch="${c.id}" role="radio" aria-checked="${sel === c.id}"><span class="nx-mark">${LOGO[c.id]}</span>${c.name}</button>`).join('')}</div>`; }
 function kitChips(c, sel) { return `<div class="nx-kits">${kitsOf(c).map(t => `<button type="button" class="nx-kit${sel === t ? ' on' : ''}" data-pkit="${t}">${E(kitName(t))}</button>`).join('')}</div>`; }
 /* Channel + kit picker used by New video and by a project's first step. Returns a function that reads {ch, kit, err}. */
@@ -3009,7 +3009,7 @@ document.addEventListener('paste', async e => {
 /* ---------------- LA Studio project step (B16) ---------------- */
 function laProjectStart() {
   const ch = chById(LA.channel);
-  const formKit = c => c?.id === 'zero1' ? (LA.form === 'sf' ? 'zero1-reel-graphics' : 'zero1-hindi-graphics') : null;
+  const formKit = c => c?.id === 'zero1' && LA.form === 'sf' ? 'zero1-reel-graphics' : null;   // long form: Hindi or OG Gold, picked
   const create = async theme => {
     const p = await api('/api/la/link', { method: 'POST', body: JSON.stringify({ la_project: LA.id, la_name: LA.name, name: LA.name || 'Graphics', theme }) });
     await open_(p.id);
