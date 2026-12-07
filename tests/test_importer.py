@@ -11,7 +11,8 @@ def _png(c=(255, 0, 0, 255), size=(40, 30)):
 
 
 def test_zip_of_claude_graphics_and_pictures(monkeypatch):
-    monkeypatch.setattr(importer, "_store", lambda theme, raw, ext, hint: f"../assets/gen/{hint}.{ext}")
+    import hashlib
+    monkeypatch.setattr(importer, "_store", lambda theme, raw, ext, hint: f"../assets/gen/k{hashlib.sha1(raw).hexdigest()[:8]}.{ext}")
     html = '<html><head><link rel="stylesheet" href="s.css"></head><body><img src="coin.png"><div style="background:url(bg.png)">Hi</div></body></html>'
     z = io.BytesIO()
     with zipfile.ZipFile(z, "w") as f:
@@ -23,8 +24,32 @@ def test_zip_of_claude_graphics_and_pictures(monkeypatch):
     kinds = [(f["imported"]["kind"], f["imported"]["name"]) for f in frames]
     assert kinds == [("html", "1.2_terms_ALPHA.html"), ("picture", "other.png")], kinds
     page = frames[0]["page"]
-    assert 'data-page="1"' in page and "coin.png" not in page and "data:image/png;base64," in page and "<style>body{color:red}</style>" in page
+    # its pictures are kept as the kit's stored files (never written in as base64: the video's data stays small)
+    assert 'data-page="1"' in page and "coin.png" not in page and "base64," not in page and "<style>body{color:red}</style>" in page
+    assert page.count("../assets/gen/k") == 2
     assert not bad
+
+
+def test_embedded_pictures_and_fonts_become_kit_files(monkeypatch):
+    import base64, hashlib
+    kept = {}
+
+    def store(theme, raw, ext, hint):
+        kept[hashlib.sha1(raw).hexdigest()] = raw
+        return f"../assets/gen/k{hashlib.sha1(raw).hexdigest()[:8]}.{ext}"
+    monkeypatch.setattr(importer, "_store", store)
+    big = _png(size=(300, 200)) + b"x" * 4000
+    b64 = base64.b64encode(big).decode()
+    font = base64.b64encode(b"F" * 5000).decode()
+    page = (f'<style>@font-face{{src:url(data:font/woff2;base64,{font}) format("woff2")}}</style>'
+            f'<img src="data:image/png;base64,{b64}"><div style="background:url(&quot;data:image/png;base64,{b64}&quot;)"></div>'
+            '<img src="data:image/png;base64,iVBORw0KGgo=">')
+    out = importer.externalize("t", page)
+    assert out.count("../assets/gen/k") == 3 and out.count(".woff2") == 1
+    assert "iVBORw0KGgo=" in out          # a tiny one stays written in
+    assert len(kept) == 2 and big in kept.values()
+    frames = [{"page": page}, {"page": "<p>plain</p>"}, {"type": "title"}]
+    assert importer.externalize_frames("t", frames) == 1 and "base64,iVBOR" in frames[0]["page"] and len(frames[0]["page"]) < 1000
 
 
 def test_psd_keeps_its_groups(monkeypatch):
