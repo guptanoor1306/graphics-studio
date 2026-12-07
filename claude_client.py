@@ -2619,8 +2619,8 @@ def edit_frame(
                               gen_entries or {})
     if is_zo_product_theme(theme_dir) and isinstance(frame.get("html"), str) and frame["html"].strip():
         return _edit_zo_html_frame(theme_dir, frame, ask, ref_image, regenerate, storyboard_line)
-    if is_mf_theme(theme_dir) or is_zo_product_theme(theme_dir):
-        kit = "Product IP" if is_zo_product_theme(theme_dir) else "MF"
+    if is_mf_theme(theme_dir) or is_zo_product_theme(theme_dir) or is_gold_theme(theme_dir):
+        kit = "Product IP" if is_zo_product_theme(theme_dir) else ("OG Gold" if is_gold_theme(theme_dir) else "MF")
         sb_excerpt = (storyboard_full or "")[:6000]
         if regenerate:
             msg = (

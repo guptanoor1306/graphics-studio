@@ -69,3 +69,20 @@ def test_storyboard_uses_gold_tool_and_rules(monkeypatch):
     assert seen["tool"] is claude_client.GOLD_SB_TOOL and "OG Gold" in seen["msg"] and "OG Gold" in seen["system"]
     assert len(out["spec"]["frames"]) == len(_example()["frames"])
     assert "OG Gold" in claude_client._pdf_batch_rules(KIT, {})
+
+
+def test_cost_same_routes_as_mutual_fund(monkeypatch):
+    """Edits on the lighter model with the short kit prompt (as MF); storyboards follow the per-kit Opus / Cheaper
+    switch; no AI pictures (the kit's assets are named in the spec)."""
+    seen = {}
+
+    def fake(label, max_tokens, tool, *, model=None, system=None, tools=None, tool_choice=None, messages=None):
+        seen.update(model=model, msg=messages[0]["content"], max_tokens=max_tokens)
+        return {"id": "1", "items": [{"t": "text", "text": "x"}]}
+    monkeypatch.setattr(claude_client, "_frame_call", fake)
+    claude_client.edit_frame(KIT, {"id": "1", "items": [{"t": "text", "text": "x"}]}, {}, "make it bigger")
+    assert seen["model"] == claude_client.LIGHT_MODEL and seen["max_tokens"] == 5000
+    assert "glass_table" not in seen["msg"] and "Change requested" in seen["msg"]
+    monkeypatch.setattr(claude_client, "light_kits", lambda: {"zero1-gold-graphics"})
+    assert claude_client.sb_split_on(KIT) and claude_client.pdf_light_on(KIT)
+    assert len(claude_client.theme_rules(KIT)) < len(claude_client.theme_rules(KIT.parent / "varsity-mf-graphics"))
