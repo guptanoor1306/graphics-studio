@@ -1080,3 +1080,5 @@ body.nx #editModeApp.nx-tkedit #secEdit,body.nx #editModeApp.nx-tkedit #secAncho
 body.nx #editModeApp.nx-tkedit .edit-mode-grid{grid-template-columns:minmax(0,1fr) 360px!important}
 body.nx #editModeApp.nx-tkedit .edit-mode-center,body.nx #editModeApp.nx-tkedit .edit-frame-strip{grid-column:1}
 body.nx #editModeApp.nx-tkedit .edit-mode-side{grid-column:2}
+/* Edit layers: moving to another frame shows its picture at once, with a small spinner, until its page is ready */
+#canvasEditScale.nx-ph::after{content:"";position:absolute;right:40px;top:40px;width:64px;height:64px;border-radius:50%;border:8px solid rgba(255,255,255,.35);border-top-color:#0071E3;animation:nxspin .8s linear infinite;box-shadow:0 0 0 4px rgba(0,0,0,.08)}
