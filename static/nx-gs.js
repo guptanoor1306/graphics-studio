@@ -194,6 +194,7 @@ function goHomeNx() {
   renderList(); loadList().then(() => { if (!P) renderList(); });
 }
 window.nxHome = () => goHomeNx();
+window.addEventListener('gs-user', () => { if (!P && !editModeOpen && S.view === 'home') renderList(); });   // signed-in person known: show My projects
 /* a veil with a spinner while something opens (Skill configuration, a toolkit): it shows at once, so nobody clicks
    again thinking nothing happened, and it takes the clicks meanwhile. nxBusy(msg) → done() */
 let busyN = 0;
@@ -318,10 +319,20 @@ function renderList() {
   }
   const chs = loading ? Array.from({ length: 3 }, () => '<div class="nx-skel ch"><i style="width:64px;height:64px;border-radius:50%"></i><i style="height:18px;width:40%"></i><i style="height:12px;width:70%"></i></div>').join('')
     : CH.filter(c => kitsOf(c).length).map(c => `<button class="nx-ch" style="--c:${c.c}" data-ch="${c.id}" aria-label="Open ${c.name}"><span class="nx-logo-c">${LOGO[c.id]}</span><b>${c.name}</b><small>${E(c.line)}</small><span class="nx-go">${I('arrow')}</span></button>`).join('');
+  /* My projects: the videos this person made or changed (LA Studio tells Graphics who is signed in), newest first */
+  const me = window.laUser, meKey = me && (me.email || me.name);
+  let mineList = [], mine = '';
+  if (meKey && !qs && !loading) {
+    mineList = visible().filter(v => (v.people || []).includes(meKey) || v.created_by === meKey).sort((a, b) => (b.updated_at || 0) - (a.updated_at || 0));
+    const shown = S.mineAll ? mineList : mineList.slice(0, 8);
+    mine = `<div class="nx-sec">My projects <small class="nx-dim" style="font-weight:400">${mineList.length}</small><span class="nx-secr" style="display:flex;gap:12px">${mineList.length > 8 ? `<button class="nx-btn ghost" data-mineall>${S.mineAll ? 'Show fewer' : 'Show all'}</button>` : ''}${mineList.length ? viewSwitch() : ''}</span></div>` +
+      videosBlock(shown, { showKit: true, showCh: true, emptyHTML: `<div class="nx-empty"><b>No projects of yours yet</b>Videos you make or change show here, for quick access.</div>` });
+  }
   m.innerHTML = `<div class="nx-top"><h1>Graphics</h1><span class="nx-sp"></span>${searchHTML()}<button class="nx-ib round" data-cost aria-label="Settings" data-tip="Settings" class="tip-l">${I('gear')}</button></div>
-    <div class="nx-box${S.picked.size ? ' selmode' : ''}"><div class="nx-dash-h"><b>Welcome to LA Studio</b><button class="nx-btn primary lg" data-new>${I('plus')}New</button></div>
-    <div class="nx-chs">${chs}</div>${res}</div>`;
-  bindList(m, qs ? sorted(searchHits().filter(passes)) : []);
+    <div class="nx-box${S.picked.size ? ' selmode' : ''}"><div class="nx-dash-h"><b>Welcome to LA Studio${me?.name ? ', ' + E(me.name.split(' ')[0]) : ''}</b><button class="nx-btn primary lg" data-new>${I('plus')}New</button></div>
+    <div class="nx-chs">${chs}</div>${res}${mine}</div>`;
+  const mb = m.querySelector('[data-mineall]'); if (mb) mb.onclick = () => { S.mineAll = !S.mineAll; renderList(); };
+  bindList(m, qs ? sorted(searchHits().filter(passes)) : (S.mineAll ? mineList : mineList.slice(0, 8)));
 }
 function renderChannel() {
   const m = main(), c = chById(S.ch), kits = kitsOf(c), multi = kits.length > 1;

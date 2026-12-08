@@ -3467,8 +3467,26 @@ let laSeq=0;const laWait=new Map();
 function laPost(op,data){return new Promise((res,rej)=>{if(!EMBED||!laOrigin||window.parent===window)return rej(new Error('Open this inside LA Studio to send frames.'));
  const id='g'+(++laSeq);laWait.set(id,{res,rej});window.parent.postMessage({zo:'graphics',op,id,data},laOrigin);
  setTimeout(()=>{if(laWait.has(id)){laWait.delete(id);rej(new Error(op==='project'?'LA Studio did not answer. Update LA Studio (Check for updates in its sidebar), then try again.':'LA Studio did not answer.'))}},op==='frames'?15*60000:20000)})}
+/* who is working: LA Studio says (op 'who'); every call to this server then carries their name and email, so the
+   history, the Skill configuration log and "My projects" show a person instead of "anonymous" */
+window.laUser=null;
+function setLaUser(me){
+ const u=me&&(me.email||me.name)?{name:String(me.name||'').slice(0,80),email:String(me.email||'').toLowerCase().slice(0,120)}:null;
+ const was=JSON.stringify(window.laUser);window.laUser=u;
+ try{u?sessionStorage.setItem('gs_la_user',JSON.stringify(u)):sessionStorage.removeItem('gs_la_user')}catch(_){}
+ if(was!==JSON.stringify(u))try{window.dispatchEvent(new Event('gs-user'))}catch(_){}
+}
+try{const k=sessionStorage.getItem('gs_la_user');if(k)window.laUser=JSON.parse(k)}catch(_){}
+(()=>{const f0=window.fetch.bind(window);
+ window.fetch=(input,init)=>{
+  const u=window.laUser;if(!u)return f0(input,init);
+  try{const url=new URL(typeof input==='string'?input:input.url,location.href);if(url.origin!==location.origin)return f0(input,init)}catch(_){return f0(input,init)}
+  init=Object.assign({},init||{});const h=new Headers(init.headers||(typeof input!=='string'&&input.headers)||{});
+  if(u.email)h.set('X-User-Email',u.email);if(u.name)h.set('X-User-Name',encodeURIComponent(u.name));init.headers=h;
+  return f0(input,init)}})();
 window.addEventListener('message',e=>{if(e.origin!==laOrigin||e.source!==window.parent)return;const m=e.data||{};if(m.zo!=='graphics-host')return;
- if(m.op==='home'){try{if(window.nxHome&&!new URLSearchParams(location.search).get('la'))window.nxHome()}catch(_){}return}   /* LA's Graphics tab clicked again: the list, without loading the app again */
+ if(m.op==='home'){try{if(window.nxHome&&!new URLSearchParams(location.search).get('la'))window.nxHome()}catch(_){}return}
+ if(m.op==='who'){setLaUser(m.me);return}   /* LA Studio's signed-in person: their name goes with every change made here */   /* LA's Graphics tab clicked again: the list, without loading the app again */
  const w=laWait.get(m.id);if(w){laWait.delete(m.id);m.ok?w.res(m.data):w.rej(new Error(m.error||'LA Studio said no'))}});
 /* What was made or changed here, for LA Studio's work log (Activity / Overview in the admin console). Each write
    adds one item; items made within the same moment go together with the 'changed' message LA Studio already gets:
