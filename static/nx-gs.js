@@ -192,6 +192,7 @@ function goHomeNx() {
   P = null; selectedFrameId = null; frameVer = {}; S.view = 'home'; S.ch = null; S.picked.clear(); S.q = '';
   renderList(); loadList().then(() => { if (!P) renderList(); });
 }
+window.nxHome = () => goHomeNx();   // LA Studio's Graphics tab clicked again (index.html's message listener)
 function openChannel(id, kit = '') { S.view = 'channel'; S.ch = id; S.kit = kit; S.picked.clear(); S.q = ''; P = null; renderList(); }
 
 function passes(v) {
@@ -471,7 +472,9 @@ async function skillWin(theme, tab = 'pics', kits = null) {
   const tog = (on, attr) => `<button class="nx-sktog${on ? ' on' : ''}" ${attr} role="switch" aria-checked="${on}" data-tip="${on ? 'On: Claude uses it. Click to switch off' : 'Off: Claude does not use it. Click to switch on'}"><i></i></button>`;
   const by = r => `<small class="nx-skby">${E(r.author || 'Someone')} · ${agoTs(r.created)}</small>`;
   const match = (...t) => !q || t.join(' ').toLowerCase().includes(q);
-  const pic = (url, size) => `<span class="nx-skth"><img loading="lazy" src="${E(url)}" alt="" onerror="this.parentElement.classList.add('none')"></span>`;
+  /* kit pictures as small copies (a list of 120 pictures was 15 MB of full-size PNGs); anything else as it is */
+  const small = url => /^\/themes\/[^/]+\/assets\/.+\.(png|jpe?g|webp)$/i.test(url || '') ? url.replace(/^\/themes\/([^/]+)\/assets\//, '/api/kit-thumb/$1/') + '?w=240' : url;
+  const pic = (url, size) => `<span class="nx-skth"><img loading="lazy" src="${E(small(url))}" alt="" onerror="this.parentElement.classList.add('none')"></span>`;
   const addForm = () => !add ? `<button class="nx-btn primary sm" data-skadd>${I('plus')}Add a picture</button>` : `
     <div class="nx-skform">
       <label class="nx-skdrop${add.url ? ' has' : ''}" data-skpick>${add.url ? `<img src="${add.url}" alt="">` : `${I('upload')}<b>Choose or drop a picture</b><small>PNG, JPG, WEBP or SVG</small>`}</label>
