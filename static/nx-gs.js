@@ -192,7 +192,17 @@ function goHomeNx() {
   P = null; selectedFrameId = null; frameVer = {}; S.view = 'home'; S.ch = null; S.picked.clear(); S.q = '';
   renderList(); loadList().then(() => { if (!P) renderList(); });
 }
-window.nxHome = () => goHomeNx();   // LA Studio's Graphics tab clicked again (index.html's message listener)
+window.nxHome = () => goHomeNx();
+/* a veil with a spinner while something opens (Skill configuration, a toolkit): it shows at once, so nobody clicks
+   again thinking nothing happened, and it takes the clicks meanwhile. nxBusy(msg) → done() */
+let busyN = 0;
+window.nxBusy = msg => {
+  let v = document.getElementById('nxBusy');
+  if (!v) { v = document.createElement('div'); v.id = 'nxBusy'; v.innerHTML = '<div class="nx-spin"></div><span></span>'; document.body.appendChild(v); }
+  busyN++; v.hidden = false; v.setAttribute('role', 'status'); v.querySelector('span').textContent = msg || 'Opening…';
+  let once = false;
+  return () => { if (once) return; once = true; busyN = Math.max(0, busyN - 1); if (!busyN) v.hidden = true; };
+};   // LA Studio's Graphics tab clicked again (index.html's message listener)
 function openChannel(id, kit = '') { S.view = 'channel'; S.ch = id; S.kit = kit; S.picked.clear(); S.q = ''; P = null; renderList(); }
 
 function passes(v) {
@@ -461,12 +471,26 @@ const SKILL_KITS = ['varsity-mf-graphics', 'varsity-english', 'zo-product-graphi
 const SKILL_CATS = [['illus', 'Illustration'], ['ui', 'Icon'], ['decor', 'Decoration'], ['bg', 'Background'], ['', 'Other']];
 const agoTs = ts => { const s = Math.max(0, Date.now() / 1000 - (ts || 0)); return s < 60 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : s < 86400 * 30 ? `${Math.round(s / 86400)} days ago` : new Date(ts * 1000).toLocaleDateString(); };
 async function skillWin(theme, tab = 'pics', kits = null) {
-  let v; try { v = await api('/api/skill/' + encodeURIComponent(theme)); } catch (e) { return toast(e.message || String(e), { err: true }); }
+  const done = window.nxBusy('Opening Skill configuration…');
+  let v; try { v = await api('/api/skill/' + encodeURIComponent(theme)); } catch (e) { return toast(e.message || String(e), { err: true }); } finally { done(); }
   if (!v.enabled) return toast('Skill configuration is not on for this channel yet', { err: true });
   let add = null, q = '';                                     // the picture being added: { file, url, name, use, cat, busy }
   kits = (kits || [theme]).filter(k => SKILL_KITS.includes(k));
   const w = win({ title: `Skill configuration · ${kitLabel(theme)}`, ok: 'Done', wide: true, body: `${kits.length > 1 ? `<div class="nx-skkits nx-seg nx-cseg" role="group">${kits.map(k => `<button type="button" class="${k === theme ? 'on' : ''}" data-skkitsel="${k}">${E(kitName(k))}</button>`).join('')}</div>` : ''}<div class="nx-sk" data-noenter></div>`, onOk: () => {} });
-  w.el.querySelectorAll('[data-skkitsel]').forEach(b => b.onclick = () => { if (b.dataset.skkitsel === theme) return; w.close(); skillWin(b.dataset.skkitsel, tab, kits); });
+  /* another kit of the channel (Varsity: English ↔ Mutual Fund): its pictures, rules and changes in the same window */
+  let switching = false;
+  w.el.querySelectorAll('[data-skkitsel]').forEach(b => b.onclick = async () => {
+    const k = b.dataset.skkitsel; if (k === theme || switching) return;
+    switching = true; w.el.querySelectorAll('[data-skkitsel]').forEach(x => { x.classList.toggle('on', x === b); x.disabled = true; });
+    host.innerHTML = `<div class="nx-ldc" style="padding:60px 0"><span class="nx-spin" aria-hidden="true"></span><span>Opening ${E(kitName(k))}…</span></div>`;
+    try {
+      const nv = await api('/api/skill/' + encodeURIComponent(k));
+      if (!nv.enabled) throw new Error('Skill configuration is not on for ' + kitName(k) + ' yet');
+      theme = k; v = nv; base = '/api/skill/' + encodeURIComponent(k); if (add?.url) URL.revokeObjectURL(add.url); add = null; q = '';
+      const tt = w.el.querySelector('.nx-wh b'); if (tt) tt.textContent = `Skill configuration · ${kitLabel(k)}`;
+    } catch (e) { toast(e.message || String(e), { err: true }); w.el.querySelectorAll('[data-skkitsel]').forEach(x => x.classList.toggle('on', x.dataset.skkitsel === theme)); }
+    finally { switching = false; w.el.querySelectorAll('[data-skkitsel]').forEach(x => { x.disabled = false; }); draw(); }
+  });
   const wn = w.el.querySelector('.nx-win'); wn.classList.add('nx-skwin');
   const host = w.el.querySelector('.nx-sk');
   const tog = (on, attr) => `<button class="nx-sktog${on ? ' on' : ''}" ${attr} role="switch" aria-checked="${on}" data-tip="${on ? 'On: Claude uses it. Click to switch off' : 'Off: Claude does not use it. Click to switch on'}"><i></i></button>`;
@@ -505,7 +529,7 @@ async function skillWin(theme, tab = 'pics', kits = null) {
   const draw = () => { host.innerHTML = `<div class="nx-ctabs" role="tablist">${[['pics', `Pictures`], ['rules', 'Rules'], ['log', 'Changes']].map(([k, l]) => `<button role="tab" class="${tab === k ? 'on' : ''}" data-sktab="${k}" aria-selected="${tab === k}">${l}</button>`).join('')}</div>
     <div class="nx-cpane">${tab === 'pics' ? panePics() : tab === 'rules' ? paneRules() : paneLog()}</div>`; };
   const save = async (url, opt, msg) => { try { const r = await api(url, opt); v = r.view || v; draw(); if (msg) toast(msg); return r; } catch (e) { toast(e.message || String(e), { err: true }); } };
-  const base = '/api/skill/' + encodeURIComponent(theme);
+  let base = '/api/skill/' + encodeURIComponent(theme);
   const takeFile = async f => { if (!f || !/\.(png|jpe?g|webp|svg)$/i.test(f.name)) return toast('Choose a PNG, JPG, WEBP or SVG', { err: true });
     if (add.url) URL.revokeObjectURL(add.url);
     add.file = f; add.url = URL.createObjectURL(f); if (!add.name) add.name = f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim(); add.busy = !add.use; draw();
@@ -3048,19 +3072,21 @@ async function tkLoad(theme, force, pid) {
   return TK;
 }
 async function openToolkit(theme, pid) {
-  try { const t = await tkLoad(theme, true, pid); S.picked.clear(); await openVideo(t.pid); } catch (e) { toast(e.message || String(e), { err: true }); }
+  const done = window.nxBusy('Opening the toolkit…');
+  try { const t = await tkLoad(theme, true, pid); done(); S.picked.clear(); await openVideo(t.pid); } catch (e) { toast(e.message || String(e), { err: true }); } finally { done(); }
 }
 /* the Toolkit button: every toolkit of the channel's kits (Product, IPO, IPO New…) and one + New at the end */
 const tkName = n => String(n || '').replace(/^\s*toolkit\s*[·:-]\s*/i, '').replace(/^ZO\s+/i, '').trim() || 'Untitled';
 const tkKitName = k => tkName(kitName(k));
 async function toolkitMenu(btn, kits) {
+  const done = window.nxBusy('Opening the toolkit…');
   const lists = await Promise.all(kits.map(k => api(`/api/toolkit?theme=${encodeURIComponent(k)}`).then(r => ({ k, tks: r.toolkits || [] })).catch(() => ({ k, tks: [] }))));
   const items = [];
   lists.forEach(({ k, tks }) => tks.forEach(t => items.push({ label: tkName(t.name), icon: 'frames', run: () => openToolkit(k, t.pid) })));
   items.push('-', { label: 'New…', icon: 'plus', run: () => newToolkitWin(kits) });
   items.push('-', { label: 'Export all (to move to another server)', icon: 'download', run: () => { location.href = '/api/toolkit/export'; } },
     { label: 'Import from a file…', icon: 'upload', run: importToolkits });
-  menu(btn, items);
+  done(); menu(btn, items);
 }
 function newToolkitWin(kits) {
   kits = [].concat(kits);
