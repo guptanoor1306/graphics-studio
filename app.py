@@ -753,6 +753,22 @@ def _kit_frame_html(theme, frame, look, edit, all_frames, spec, overlay):
     return html
 
 
+_EDIT_FILES = ("studio_edit.css", "layer_registry.js", "interact.min.js", "studio_edit.js", "psd_collect.js", "psd_layers.js")
+
+
+def _edit_file_v(name: str) -> int:
+    return int((ROOT / "static" / name).stat().st_mtime)
+
+
+@app.get("/static/edit/{name}")
+def static_edit_file(name: str):
+    """Edit layers' scripts and styles, kept by the browser (their address carries the file's date)."""
+    if name not in _EDIT_FILES:
+        raise HTTPException(404, "not found")
+    return FileResponse(ROOT / "static" / name, media_type="text/css" if name.endswith(".css") else "text/javascript",
+                        headers={"Cache-Control": "public, max-age=31536000, immutable"})
+
+
 def _finish_frame_page(theme, html, base_href, edit):
     href = base_href if base_href is not None else f"/themes/{theme}/scenes/"
     cw, ch = theme_canvas.canvas_for_theme(theme)
@@ -773,16 +789,13 @@ def _finish_frame_page(theme, html, base_href, edit):
             html = re.sub(r"<body\b([^>]*)>", lambda m: (f'<body{m.group(1)}>' if "in-studio-iframe" in m.group(1) else
                           (re.sub(r'class="', 'class="in-studio-iframe ', m.group(1), count=1) if 'class="' in m.group(1)
                            else f'{m.group(1)} class="in-studio-iframe"').join(("<body", ">"))), html, count=1)
-        edit_css = (ROOT / "static" / "studio_edit.css").read_text()
-        registry_js = (ROOT / "static" / "layer_registry.js").read_text()
-        interact_js = (ROOT / "static" / "interact.min.js").read_text()
-        edit_js = (ROOT / "static" / "studio_edit.js").read_text()
-        psd_js = (ROOT / "static" / "psd_collect.js").read_text() + "\n" + (ROOT / "static" / "psd_layers.js").read_text()
-        html = html.replace("</head>", f"<style>{edit_css}</style></head>", 1)
+        # the editor's own scripts (~200 KB) are files the browser keeps (?v= their date), not written into every
+        # frame's page: moving to another frame in Edit layers used to download them all again each time
+        src = lambda n: f"/static/edit/{n}?v={_edit_file_v(n)}"
+        html = html.replace("</head>", f'<link rel="stylesheet" href="{src("studio_edit.css")}"></head>', 1)
         html = html.replace(
             "</body>",
-            f"<script>{registry_js}</script><script>{interact_js}</script>"
-            f"<script>{edit_js}</script><script>{psd_js}</script></body>",
+            "".join(f'<script src="{src(n)}"></script>' for n in _EDIT_FILES[1:]) + "</body>",
             1,
         )
     return html

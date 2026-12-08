@@ -2995,6 +2995,13 @@ function refreshEditCanvas(){
  const nextUrl=new URL(canvasEditUrl(),location.origin).href;
  if(ifr.dataset.studioUrl===nextUrl)return;
  ifr.dataset.studioUrl=nextUrl;
+ /* the frame's picture (already in the strip, so already here) stands in at once while its page loads: the click
+    is answered immediately even on a slow line, and the old frame never sits there looking unchanged */
+ const sc0=$('#canvasEditScale');
+ const showPh=on=>{if(!sc0)return;
+  if(on){sc0.style.backgroundImage=`url("${stripThumb(selectedFrameId,frameVer[selectedFrameId])}")`;sc0.style.backgroundSize='100% 100%';ifr.style.visibility='hidden';sc0.classList.add('nx-ph')}
+  else{ifr.style.visibility='';sc0.style.backgroundImage='';sc0.classList.remove('nx-ph')}};
+ if(ifr.src&&ifr.src!=='about:blank')showPh(true);
  let booted=false;
  /* the layers come as soon as the page is parsed, not when its last picture has loaded (a slow picture used to
     leave "Loading layers…" and the frame strip waiting) */
@@ -3003,9 +3010,9 @@ function refreshEditCanvas(){
   try{const d=ifr.contentDocument,w=ifr.contentWindow;
    if(d&&d.readyState!=='loading'&&w&&w.location.href===nextUrl&&w.studioBootLayers){clearInterval(early);ifr.onload&&ifr.onload()}}catch(_){}
  },120);
- setTimeout(()=>clearInterval(early),30000);
+ setTimeout(()=>{clearInterval(early);if(ifr.dataset.studioUrl===nextUrl)showPh(false)},30000);
  ifr.onload=()=>{
-  if(booted)return;booted=true;clearInterval(early);
+  if(booted)return;booted=true;clearInterval(early);showPh(false);
   fitCanvasEdit();
   clearParentOverlayDom();
   const w=ifr.contentWindow;
