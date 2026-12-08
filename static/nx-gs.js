@@ -55,7 +55,8 @@ const chOfTheme = t => CH.find(c => c.kits.includes(t));
 const chById = id => CH.find(c => c.id === String(id || '').toLowerCase() || c.name.toLowerCase() === String(id || '').toLowerCase());
 const kitsOf = c => (c?.kits || []).filter(t => !themes.length || themes.includes(t));
 /* a frame's name: the one the team gave it, else its place */
-const frameName = (f, n) => (f && typeof f.frame_name === 'string' && f.frame_name.trim()) ? f.frame_name.trim() : `Frame ${n}`;
+const frameName = (f, n) => (f && typeof f.frame_name === 'string' && f.frame_name.trim()) ? f.frame_name.trim()
+  : (typeof P !== 'undefined' && P?.look?.toolkit && typeof f?.name === 'string' && f.name.trim()) ? f.name.trim() : `Frame ${n}`;   // a toolkit template: its name
 const kitName = t => KIT[t] || (typeof themeLabel === 'function' ? themeLabel(t) : t);
 const isReelTheme = t => /reel/.test(t || '');
 const ago = ts => {
@@ -729,10 +730,10 @@ function loadingView(name, msg = 'Opening the video…') {
     <div class="nx-pan nx-mid"><div class="nx-ldc"><span class="nx-spin" aria-hidden="true"></span><span>${E(msg)}</span></div></div></div>
     <div class="nx-dock"></div>`;
 }
-async function openVideo(id) {
+async function openVideo(id, msg) {
   S.sedit = false; S.phSel = null; S.zoom = 1; S.bg = '';
   const v = (S.list || []).find(x => x.id === id);
-  loadingView(v?.name || '');
+  loadingView(v?.name || '', msg);
   try { await open_(id); } catch (e) { toast(e.message || String(e), { err: true }); renderList(); }
 }
 function chOfP() { return chOfTheme(P?.theme) || CH[0]; }
@@ -2833,6 +2834,10 @@ async function scriptTab() {
 }
 function decorateEdit() {
   const app = q1('#editModeApp'); if (!app) return;
+  /* a toolkit template is edited by its layers only: no script list (the strip below has the templates), no
+     Regenerate, no Prompt / Anchor */
+  const tk = isTkProject(); app.classList.toggle('nx-tkedit', tk);
+  if (tk && S.etab && S.etab !== 'layers') setTimeout(() => setTab('layers'), 0);
   const top = app.querySelector('.edit-mode-top');
   let ui = top.querySelector('.nx-ui');
   if (!ui) { ui = document.createElement('div'); ui.className = 'nx-ui'; ui.style.cssText = 'display:flex;align-items:center;gap:12px;flex:1;min-width:0'; top.appendChild(ui); }
@@ -3073,7 +3078,7 @@ async function tkLoad(theme, force, pid) {
 }
 async function openToolkit(theme, pid) {
   const done = window.nxBusy('Opening the toolkit…');
-  try { const t = await tkLoad(theme, true, pid); done(); S.picked.clear(); await openVideo(t.pid); } catch (e) { toast(e.message || String(e), { err: true }); } finally { done(); }
+  try { const t = await tkLoad(theme, true, pid); done(); S.picked.clear(); await openVideo(t.pid, 'Opening the toolkit…'); } catch (e) { toast(e.message || String(e), { err: true }); } finally { done(); }
 }
 /* the Toolkit button: every toolkit of the channel's kits (Product, IPO, IPO New…) and one + New at the end */
 const tkName = n => String(n || '').replace(/^\s*toolkit\s*[·:-]\s*/i, '').replace(/^ZO\s+/i, '').trim() || 'Untitled';

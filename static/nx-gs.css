@@ -1072,3 +1072,11 @@ body.nx .nx-fl textarea{border:1px solid var(--line);border-radius:10px;padding:
 .nx-fname-in{font:inherit;font-weight:600;border:1px solid #0071E3;border-radius:6px;padding:1px 6px;min-width:220px;outline:none;box-shadow:0 0 0 3px rgba(0,113,227,.15)}
 .nx-fname.saving{color:#6E6E73;display:inline-flex;align-items:center;gap:8px}
 .nx-fname-spin{width:12px!important;height:12px!important;border-width:2px!important;margin:0!important;flex:0 0 auto}
+
+/* Edit layers on a toolkit template: the canvas, the templates strip and the Layers panel only */
+body.nx #editModeApp.nx-tkedit .nx-ecol,body.nx #editModeApp.nx-tkedit #nxERegen,body.nx #editModeApp.nx-tkedit #nxERegen+.sep,
+body.nx #editModeApp.nx-tkedit .nx-etabs [data-etab="prompt"],body.nx #editModeApp.nx-tkedit .nx-etabs [data-etab="anchor"],
+body.nx #editModeApp.nx-tkedit #secEdit,body.nx #editModeApp.nx-tkedit #secAnchor{display:none!important}
+body.nx #editModeApp.nx-tkedit .edit-mode-grid{grid-template-columns:minmax(0,1fr) 360px!important}
+body.nx #editModeApp.nx-tkedit .edit-mode-center,body.nx #editModeApp.nx-tkedit .edit-frame-strip{grid-column:1}
+body.nx #editModeApp.nx-tkedit .edit-mode-side{grid-column:2}
