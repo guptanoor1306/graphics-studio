@@ -66,6 +66,17 @@ app.add_middleware(
     allow_origins=[o.strip() for o in os.environ.get("STUDIO_CORS_ORIGINS", "").split(",") if o.strip()],
     allow_methods=["GET", "POST"], allow_headers=["*"],
 )
+# Pages, scripts, styles and JSON go out gzipped: the app's page and scripts are ~0.7 MB as plain text, ~0.15 MB
+# gzipped; on a slow line (India → the server) that is most of the wait when Graphics opens. Pictures, fonts, zips
+# and PSDs are already compressed and go out as they are.
+from starlette.middleware.gzip import GZipMiddleware  # noqa: E402
+_GZ = {"minimum_size": 1024, "compresslevel": 6}
+if "exclude_content_types" in inspect.signature(GZipMiddleware.__init__).parameters:
+    from starlette.middleware import gzip as _gz_mod  # noqa: E402
+    _GZ["exclude_content_types"] = tuple(getattr(_gz_mod, "DEFAULT_EXCLUDED_CONTENT_TYPES", ())) + (
+        "application/zip", "application/octet-stream", "application/pdf", "image/png", "image/jpeg", "image/webp",
+        "font/woff2", "font/woff", "audio/*", "video/*")
+app.add_middleware(GZipMiddleware, **_GZ)
 try:   # generated pictures live on the Railway volume (asset_gen.use_persistent_storage): served through a link
     _linked = asset_gen.use_persistent_storage()
     if _linked:
@@ -276,7 +287,11 @@ async def cache_headers(request, call_next):
         # exports render each frame with set_content (no origin): a browser loads a font from another origin only with
         # this header, so without it every export drew its text in the server's fallback font
         response.headers["Access-Control-Allow-Origin"] = "*"
-    if path.startswith("/api/") or path == "/" or path.startswith("/preview/"):
+    if path == "/":
+        response.headers.setdefault("Cache-Control", "no-cache")   # kept, re-checked with its ETag each time
+    elif (path.startswith("/api/") or path.startswith("/preview/")) and "max-age" not in response.headers.get("cache-control", ""):
+        # (a picture whose address carries its version - frame thumbnails, kit thumbnails - says itself how long to keep
+        # it; everything else is asked for fresh each time. Thumbnails used to be downloaded again on every list.)
         response.headers["Cache-Control"] = "no-store, must-revalidate"
         response.headers["Pragma"] = "no-cache"
     elif path.endswith("/render.js") or path.endswith("/components.js"):
@@ -774,10 +789,16 @@ def _finish_frame_page(theme, html, base_href, edit):
 
 # ------------------------------------------------------------------ API
 @app.get("/", response_class=HTMLResponse)
-def index():
-    html = (ROOT / "static" / "index.html").read_text()
+def index(request: Request):
+    """The app page. The browser keeps it and asks "still the same?" each time (ETag): unchanged, the answer is a few
+    bytes instead of the whole page (Graphics, Toolkit and Skill open faster in LA Studio, above all on a slow line)."""
+    page = ROOT / "static" / "index.html"
     v = int(max((ROOT / "static" / f).stat().st_mtime for f in ("nx-gs.css", "nx-gs.js")))
-    return html.replace("__NXV__", str(v))
+    tag = f'"{int(page.stat().st_mtime)}-{v}"'
+    hdr = {"ETag": tag, "Cache-Control": "no-cache"}
+    if request.headers.get("if-none-match") == tag:
+        return Response(status_code=304, headers=hdr)
+    return HTMLResponse(page.read_text().replace("__NXV__", str(v)), headers=hdr)
 
 
 @app.get("/static/{name}")
@@ -787,6 +808,26 @@ def static_file(name: str):
         raise HTTPException(404, "not found")
     return FileResponse(ROOT / "static" / name, media_type="text/css" if name.endswith(".css") else "text/javascript",
                         headers={"Cache-Control": "public, max-age=31536000"})
+
+@app.get("/api/kit-thumb/{theme}/{rel:path}")
+def kit_thumb(theme: str, rel: str, w: int = 240):
+    """A small copy of a kit picture for lists (Skill configuration): a 2 MB PNG becomes ~15 KB, kept for a year."""
+    from PIL import Image
+    base = (THEMES / theme / "assets").resolve()
+    src = (base / rel).resolve()
+    if base not in src.parents or not src.is_file() or src.suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp"):
+        raise HTTPException(404, "not found")
+    w = max(64, min(int(w or 240), 640))
+    out = _THUMB_DIR / "kit" / f"{theme}_{hashlib.sha1(f'{rel}|{src.stat().st_mtime}|{w}'.encode()).hexdigest()[:16]}.webp"
+    if not out.is_file():
+        out.parent.mkdir(parents=True, exist_ok=True)
+        im = Image.open(src)
+        im.thumbnail((w, w * 2))
+        if im.mode not in ("RGB", "RGBA"):
+            im = im.convert("RGBA")
+        im.save(out, "WEBP", quality=80)
+    return Response(out.read_bytes(), media_type="image/webp", headers={"Cache-Control": "public, max-age=86400"})
+
 
 @app.get("/api/claude-key")
 def claude_key_status():
@@ -1009,7 +1050,7 @@ async def frame_thumb(pid: int, fid: str, w: int = 480):
     ua = await _db_call(_updated_at, pid)
     known = _THUMB_IDX.get((pid, fid, w0))
     if known and known[0] == ua and time.time() - known[2] < 600 and known[1].exists():   # 10 min: plates and kits can change too   # unchanged since its picture was made: no need to read the video
-        return Response(known[1].read_bytes(), media_type="image/jpeg", headers={"Cache-Control": "public, max-age=86400"})
+        return Response(known[1].read_bytes(), media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
     p = (await _db_call(_load_for_thumbs, pid))
     fr = next((f for f in ((p.get("spec") or {}).get("frames") or []) if str(f.get("id")) == fid), None)
     if fr is None:
@@ -1018,7 +1059,7 @@ async def frame_thumb(pid: int, fid: str, w: int = 480):
     key = hashlib.sha1(json.dumps([p["theme"], fr, effective_look(p), (p.get("spec") or {}).get("gen"), w, _kit_sig(p["theme"]), _plate_sig(p["theme"], pid)],
                                   sort_keys=True, default=str).encode()).hexdigest()[:20]
     path = _THUMB_DIR / f"{pid}_{key}.jpg"
-    hdr = {"Cache-Control": "public, max-age=86400"}
+    hdr = {"Cache-Control": "private, max-age=3600"}   # its address carries the frame's version
     if len(_THUMB_IDX) > 20000:
         _THUMB_IDX.clear()
     _THUMB_IDX[(pid, fid, w)] = (ua, path, time.time())
