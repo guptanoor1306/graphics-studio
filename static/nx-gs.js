@@ -115,14 +115,14 @@ function menu(btn, items, { right = true, html } = {}) {
 document.addEventListener('pointerdown', e => { if (menuEl && !menuEl.contains(e.target) && !menuEl._btn?.contains(e.target)) closeMenu(); }, true);
 addEventListener('resize', closeMenu);
 
-function win({ title, sub = '', text = '', body = '', ok = 'OK', wide = false, onOk, onClose, focus }) {
+function win({ title, sub = '', text = '', body = '', ok = 'OK', wide = false, cls = '', onOk, onClose, focus }) {
   const m = document.createElement('div');
   m.className = 'nx-modal';
-  m.innerHTML = `<div class="nx-win${wide ? ' wide' : ''}" role="dialog" aria-label="${E(title)}"><div class="nx-wh"><b>${E(title)}</b>${sub ? `<small>${E(sub)}</small>` : ''}<button class="nx-ib x" data-x aria-label="Close" data-tip="Close">${I('x')}</button></div>${text ? `<p class="nx-wp">${text}</p>` : ''}<div class="nx-wb">${body}</div><div class="nx-wf"><button class="nx-btn primary lg" data-ok>${E(ok)}</button></div></div>`;
+  m.innerHTML = `<div class="nx-win${wide ? ' wide' : ''}${cls ? ' ' + cls : ''}" role="dialog" aria-label="${E(title)}"><div class="nx-wh"><b>${E(title)}</b>${sub ? `<small>${E(sub)}</small>` : ''}<button class="nx-ib x" data-x aria-label="Close" data-tip="Close">${I('x')}</button></div>${text ? `<p class="nx-wp">${text}</p>` : ''}<div class="nx-wb">${body}</div>${ok ? `<div class="nx-wf"><button class="nx-btn primary lg" data-ok>${E(ok)}</button></div>` : ''}</div>`;
   document.body.appendChild(m);
   const close = (why) => { m.remove(); document.removeEventListener('keydown', key, true); if (why !== 'ok') onClose?.(); };
   const go = async () => {
-    const b = m.querySelector('[data-ok]'); if (b.disabled) return;
+    const b = m.querySelector('[data-ok]'); if (!b || b.disabled) return;
     b.disabled = true;
     try { const r = await onOk?.(m); if (r !== false) close('ok'); } catch (e) { toast(e.message || String(e), { err: true }); } finally { b.disabled = false; }
   };
@@ -132,7 +132,7 @@ function win({ title, sub = '', text = '', body = '', ok = 'OK', wide = false, o
   };
   document.addEventListener('keydown', key, true);
   m.querySelector('[data-x]').onclick = () => close();
-  m.querySelector('[data-ok]').onclick = go;
+  const okb = m.querySelector('[data-ok]'); if (okb) okb.onclick = go;
   m.addEventListener('pointerdown', e => { if (e.target === m) close(); });
   setTimeout(() => (focus ? m.querySelector(focus) : m.querySelector('input,textarea'))?.focus(), 30);
   return { el: m, close };
@@ -194,6 +194,7 @@ function goHomeNx() {
   renderList(); loadList().then(() => { if (!P) renderList(); });
 }
 window.nxHome = () => goHomeNx();
+window.addEventListener('gs-user', () => { if (!P && !editModeOpen && S.view === 'home') renderList(); });   // signed-in person known: show My projects
 /* a veil with a spinner while something opens (Skill configuration, a toolkit): it shows at once, so nobody clicks
    again thinking nothing happened, and it takes the clicks meanwhile. nxBusy(msg) → done() */
 let busyN = 0;
@@ -234,7 +235,8 @@ function skeleton(n = 8) { return `<div class="nx-cards">${Array.from({ length: 
 
 function cardHTML(v, showKit, showCh) {
   const s = status(v), pk = S.picked.has(v.id);
-  const meta = [showKit ? kitName(v.theme) : '', v.la_project ? (v.la_name || 'In a project') : '', ago(v.updated_at)].filter(Boolean).join(' · ');
+  const asg = v.assigned ? (v.assigned.email === meKey() ? 'Assigned to you' : 'Assigned to ' + (v.assigned.name || v.assigned.email).split(' ')[0]) : '';
+  const meta = [asg, showKit ? kitName(v.theme) : '', v.la_project ? (v.la_name || 'In a project') : '', ago(v.updated_at)].filter(Boolean).join(' · ');
   const bar = s.k === 'make' ? `<span class="nx-bar"><i style="width:${S.gen?.total ? Math.round(100 * v.frames / S.gen.total) : 35}%"></i></span>` : '';
   const c = chOfTheme(v.theme);
   return `<div class="nx-card${pk ? ' picked' : ''}" data-v="${v.id}" tabindex="0"><div class="nx-cn">${showCh && c ? `<span class="nx-mark" style="width:18px;height:18px;vertical-align:-4px;margin-right:6px">${LOGO[c.id]}</span>` : ''}${E(v.name)}</div>
@@ -249,7 +251,7 @@ function thHTML(k, label, icon, cls = '') {
 function tableHTML(vs, showKit) {
   return `<div class="nx-tbox"><table class="nx-table"><thead><tr><th class="num">#</th>${thHTML('name', 'Videos', 'video')}${showKit ? thHTML('kit', 'Kit', 'tag') : ''}${thHTML('status', 'Status', 'status')}${thHTML('project', 'Project', 'folder')}${thHTML('edited', 'Last edited', 'clock')}<th></th></tr></thead><tbody>
   ${vs.map((v, i) => { const s = status(v); return `<tr class="nx-tr${S.picked.has(v.id) ? ' picked' : ''}" data-v="${v.id}"><td class="num"><span class="n">${i + 1}</span><button class="nx-ck" data-ck aria-label="Pick">${I('check')}</button></td>
-    <td><div class="nx-nm"><span class="nx-thumb${isReelTheme(v.theme) ? ' reelth' : ''}">${thumbHTML(v, 160)}</span><span>${E(v.name)}</span></div></td>
+    <td><div class="nx-nm"><span class="nx-thumb${isReelTheme(v.theme) ? ' reelth' : ''}">${thumbHTML(v, 160)}</span><span>${E(v.name)}${v.assigned ? `<small class="nx-asg">${I('person')}${E(v.assigned.email === meKey() ? 'You' : (v.assigned.name || v.assigned.email))}</small>` : ''}</span></div></td>
     ${showKit ? `<td><span class="nx-chip">${E(kitName(v.theme))}</span></td>` : ''}
     <td><span class="nx-pill inl ${s.k}"><i></i>${E(s.t)}</span></td><td>${v.la_project ? E(v.la_name || 'Project') : '<span class="nx-dim">—</span>'}</td><td class="nx-dim">${E(ago(v.updated_at).replace(/^Edited /, ''))}</td>
     <td class="more"><button class="nx-more" data-more aria-label="More" data-tip="More">${I('more')}</button></td></tr>`; }).join('')}</tbody></table></div>`;
@@ -318,10 +320,20 @@ function renderList() {
   }
   const chs = loading ? Array.from({ length: 3 }, () => '<div class="nx-skel ch"><i style="width:64px;height:64px;border-radius:50%"></i><i style="height:18px;width:40%"></i><i style="height:12px;width:70%"></i></div>').join('')
     : CH.filter(c => kitsOf(c).length).map(c => `<button class="nx-ch" style="--c:${c.c}" data-ch="${c.id}" aria-label="Open ${c.name}"><span class="nx-logo-c">${LOGO[c.id]}</span><b>${c.name}</b><small>${E(c.line)}</small><span class="nx-go">${I('arrow')}</span></button>`).join('');
+  /* My projects: the videos this person made or changed (LA Studio tells Graphics who is signed in), newest first */
+  const me = window.laUser, meKey = me && (me.email || me.name);
+  let mineList = [], mine = '';
+  if (meKey && !qs && !loading) {
+    mineList = visible().filter(v => v.assigned ? v.assigned.email === meKey || v.assigned.name === meKey : ((v.people || []).includes(meKey) || v.created_by === meKey)).sort((a, b) => (b.updated_at || 0) - (a.updated_at || 0));
+    const shown = S.mineAll ? mineList : mineList.slice(0, 8);
+    mine = `<div class="nx-sec">My projects <small class="nx-dim" style="font-weight:400">${mineList.length}</small><span class="nx-secr" style="display:flex;gap:12px">${mineList.length > 8 ? `<button class="nx-btn ghost" data-mineall>${S.mineAll ? 'Show fewer' : 'Show all'}</button>` : ''}${mineList.length ? viewSwitch() : ''}</span></div>` +
+      videosBlock(shown, { showKit: true, showCh: true, emptyHTML: `<div class="nx-empty"><b>No projects of yours yet</b>Videos you make or change show here, for quick access.</div>` });
+  }
   m.innerHTML = `<div class="nx-top"><h1>Graphics</h1><span class="nx-sp"></span>${searchHTML()}<button class="nx-ib round" data-cost aria-label="Settings" data-tip="Settings" class="tip-l">${I('gear')}</button></div>
-    <div class="nx-box${S.picked.size ? ' selmode' : ''}"><div class="nx-dash-h"><b>Welcome to LA Studio</b><button class="nx-btn primary lg" data-new>${I('plus')}New</button></div>
-    <div class="nx-chs">${chs}</div>${res}</div>`;
-  bindList(m, qs ? sorted(searchHits().filter(passes)) : []);
+    <div class="nx-box${S.picked.size ? ' selmode' : ''}"><div class="nx-dash-h"><b>Welcome to LA Studio${me?.name ? ', ' + E(me.name.split(' ')[0]) : ''}</b><button class="nx-btn primary lg" data-new>${I('plus')}New</button></div>
+    <div class="nx-chs">${chs}</div>${res}${mine}</div>`;
+  const mb = m.querySelector('[data-mineall]'); if (mb) mb.onclick = () => { S.mineAll = !S.mineAll; renderList(); };
+  bindList(m, qs ? sorted(searchHits().filter(passes)) : (S.mineAll ? mineList : mineList.slice(0, 8)));
 }
 function renderChannel() {
   const m = main(), c = chById(S.ch), kits = kitsOf(c), multi = kits.length > 1;
@@ -389,8 +401,51 @@ function filterMenu(btn) {
   };
   m.onclick = e => { if (e.target.closest('[data-clear]')) { S.fst.clear(); S.fpj = 'any'; closeMenu(); renderList(); } };
 }
+/* Assign: a video goes to a person's "My projects" (LA Studio's signed-in people; the list comes from LA Studio) */
+const meKey = () => { const u = window.laUser; return u ? (u.email || u.name || '') : ''; };
+async function assignTo(v, person) {
+  try {
+    const r = await api(`/api/projects/${v.id}/assign`, { method: 'POST', body: JSON.stringify(person ? { email: person.email, name: person.name } : { email: '' }) });
+    v.assigned = r.assigned || null;
+    const hit = (S.list || []).find(x => x.id === v.id); if (hit) hit.assigned = v.assigned;
+    toast(person ? `Assigned to ${person.email === meKey() ? 'you' : person.name}` : 'Assignment removed');
+    renderList();
+  } catch (e) { toast(e.message || String(e), { err: true }); }
+}
+let peopleCache = null;
+async function peopleList() {
+  if (peopleCache && Date.now() - peopleCache.at < 5 * 60000) return peopleCache.people;
+  const r = await laPost('people', {});
+  const people = (r && Array.isArray(r.people) ? r.people : []).filter(p => p && p.email);
+  const why = r && (r.reason || r.error), code = r && r.code;
+  if (!people.length && why) throw new Error(code === 'pending_approval' ? 'Your LA Studio account is waiting for approval.'
+    : ({ signed_out: 'Sign in to LA Studio to see your team.', offline: 'LA Studio can\'t reach the team list right now. Try again in a moment.',
+      not_usual_address: 'The team list only shows in the usual Graphics address.' }[why] || 'The team list isn\'t available right now.'));
+  peopleCache = { people, at: Date.now() };
+  return people;
+}
+async function assignPicker(v) {
+  const done = window.nxBusy('Loading your team…');
+  let people;
+  try { people = await peopleList(); } catch (e) { done(); return toast(e.message || String(e), { err: true }); }
+  done();
+  const cur = v.assigned?.email || '';
+  const row = p => `<button class="nx-asrow${p.email === cur ? ' on' : ''}" data-as="${E(p.email)}"><b class="nx-asav">${E((p.name || p.email).trim()[0] || '?').toUpperCase()}</b><span><b>${E(p.name)}${p.email === meKey() ? ' <small class="nx-dim">(you)</small>' : ''}</b><small>${E(p.email)}</small></span>${p.email === cur ? I('check') : ''}</button>`;
+  const w = win({ title: `Assign "${v.name}"`, ok: null, cls: 'nx-aswin',
+    body: `<input class="nx-field" id="nxAsQ" placeholder="Search people" autocomplete="off"><div class="nx-aslist" id="nxAsL">${people.map(row).join('') || '<div class="nx-empty">No people yet</div>'}</div>` });
+  const L = w.el.querySelector('#nxAsL'), Q = w.el.querySelector('#nxAsQ');
+  Q.focus();
+  Q.oninput = () => { const q = Q.value.trim().toLowerCase(); L.innerHTML = people.filter(p => !q || (p.name + ' ' + p.email).toLowerCase().includes(q)).map(row).join('') || '<div class="nx-empty">Nobody matches</div>'; };
+  L.onclick = e => { const b = e.target.closest('[data-as]'); if (!b) return; const p = people.find(x => x.email === b.dataset.as); w.close(); assignTo(v, p); };
+}
 function cardMenu(btn, v) {
   const items = [];
+  if (EMBED && laOrigin) {
+    const me = window.laUser;
+    if (me && me.email && v.assigned?.email !== me.email) items.push({ label: 'Assign to me', icon: 'person', run: () => assignTo(v, { email: me.email, name: me.name || me.email }) });
+    items.push({ label: v.assigned ? 'Assign to someone else…' : 'Assign to someone…', icon: 'person', run: () => assignPicker(v) });
+    if (v.assigned) items.push({ label: 'Remove assignment', icon: 'x', run: () => assignTo(v, null) });
+  }
   if (EMBED && laOrigin) items.push({ label: v.la_project ? 'Move to another project' : 'Add to project', icon: 'folder', run: () => addToProject(v) });
   items.push({ label: 'Rename', icon: 'pencil', run: () => renameVideo(v) }, { label: 'Delete', icon: 'trash', red: true, run: () => delVideos([v.id]) });
   menu(btn, items);

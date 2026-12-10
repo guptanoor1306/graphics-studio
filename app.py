@@ -274,6 +274,7 @@ async def put_setting(req: Request):
 
 @app.middleware("http")
 async def cache_headers(request, call_next):
+    _CUR_USER.set(_user_of(request))   # who is working (LA Studio's signed-in person): saves remember them per video
     pm = _PID_PATH.match(request.url.path)
     if pm:
         _CUR_PROJECT.set(int(pm.group(1)))   # the cost record knows which video a call was for
@@ -468,9 +469,17 @@ def frame_wants_overlay(theme: str, frame: dict) -> bool:
 def save(pid, author, note, version=True, **fields):
     """version=False: a live preview save (no Undo step)."""
     with connect() as c:
-        cur = c.execute("select spec, storyboard, theme from projects where id=?", (pid,)).fetchone()
+        cur = c.execute("select spec, storyboard, theme, look from projects where id=?", (pid,)).fetchone()
         if not cur:
             raise HTTPException(404, "project not found")
+        if _person_key() and ("spec" in fields or "storyboard" in fields or "look" in fields or "script" in fields):
+            try:
+                base = fields["look"] if isinstance(fields.get("look"), dict) else json.loads(cur.get("look") or "{}") or {}
+            except ValueError:
+                base = {}
+            k = _person_key()
+            if k not in (base.get("people") or []) or "created_by" not in base:
+                fields["look"] = _with_person(base)
         if isinstance(fields.get("spec"), dict):   # a page's pictures and fonts are kept as kit files, never written in
             try:
                 import importer
@@ -498,8 +507,40 @@ def save(pid, author, note, version=True, **fields):
         c.commit()
 
 
+_CUR_USER: contextvars.ContextVar = contextvars.ContextVar("studio_user", default=("", ""))
+
+
+def _user_of(req) -> tuple[str, str]:
+    """(name, email) of the person working. LA Studio sends its signed-in person on every Graphics call
+    (X-User-Name, URL-encoded, and X-User-Email); a proxy may send X-Forwarded-User. Used to say who did what, not to
+    allow or refuse anything."""
+    from urllib.parse import unquote
+    name = unquote(req.headers.get("x-user-name") or "").strip()[:80]
+    email = (req.headers.get("x-user-email") or req.headers.get("x-forwarded-user") or "").strip().lower()[:120]
+    return name, email
+
+
 def who(req: Request):
-    return req.headers.get("x-user-email") or req.headers.get("x-forwarded-user") or "anonymous"
+    name, email = _user_of(req)
+    return name or email or "anonymous"
+
+
+def _person_key() -> str:
+    name, email = _CUR_USER.get()
+    return email or name
+
+
+def _with_person(look: dict) -> dict:
+    """The video's people (created_by + everyone who changed it), for "My projects"."""
+    k = _person_key()
+    if not k:
+        return look
+    look = dict(look or {})
+    look.setdefault("created_by", k)
+    ppl = [x for x in (look.get("people") or []) if isinstance(x, str)]
+    if k not in ppl:
+        look["people"] = (ppl + [k])[-30:]
+    return look
 
 
 def _raise_claude_gateway(exc: BaseException) -> None:
@@ -940,8 +981,41 @@ def projects_summary():
                     "making": bool(running), "pdf": look.get("sb_import") == "pdf",
                     "pdf_done": bool(spec.get("pdf_done")), "la_project": l.get("la_project"),
                     "la_name": l.get("la_name") or "", "in_layers": bool(sent and len(frames)),
-                    "sent_layers": sent, "channel": la_link.channel_of(r.get("theme") or "")})
+                    "sent_layers": sent, "channel": la_link.channel_of(r.get("theme") or ""),
+                    "people": [x for x in (look.get("people") or []) if isinstance(x, str)],
+                    "created_by": look.get("created_by") or "",
+                    "assigned": look.get("assigned") if isinstance(look.get("assigned"), dict) else None})
     return out
+
+
+@app.post("/api/projects/{pid}/assign")
+async def assign_project(pid: int, req: Request):
+    """Assign a video to a person ({"email", "name"}; an empty email takes the assignment off). It then shows under their
+    "My projects". No Undo step; the change log keeps who assigned it and when."""
+    b = await req.json()
+    email = str(b.get("email") or "").strip().lower()[:120]
+    name = str(b.get("name") or "").strip()[:80]
+    if email and "@" not in email:
+        raise HTTPException(400, "pick a person")
+    by = who(req)
+
+    def run():
+        with connect() as c:
+            row = c.execute("select look from projects where id=?", (pid,)).fetchone()
+            if not row:
+                raise HTTPException(404, "project not found")
+            try:
+                look = json.loads(row["look"] or "{}") or {}
+            except ValueError:
+                look = {}
+            if email:
+                look["assigned"] = {"email": email, "name": name or email, "by": by, "at": time.time()}
+            else:
+                look.pop("assigned", None)
+            c.execute("update projects set look=? where id=?", (json.dumps(look, ensure_ascii=False), pid))
+            c.commit()
+            return look.get("assigned")
+    return {"assigned": await _db_call(run)}
 
 
 @app.post("/api/projects/{pid}/sent-layers")
@@ -1121,7 +1195,7 @@ async def frame_thumb(pid: int, fid: str, w: int = 480):
 @app.post("/api/projects")
 async def create(req: Request):
     b = await req.json()
-    look = {**_DEFAULT_LOOK, **(b.get("look") or {})}
+    look = _with_person({**_DEFAULT_LOOK, **(b.get("look") or {})})
     try:
         pid = (await _db_call(insert_project, 
             b["name"], b.get("theme", "varsity-english"), b.get("script", ""),

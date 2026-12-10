@@ -1082,3 +1082,18 @@ body.nx #editModeApp.nx-tkedit .edit-mode-center,body.nx #editModeApp.nx-tkedit 
 body.nx #editModeApp.nx-tkedit .edit-mode-side{grid-column:2}
 /* Edit layers: moving to another frame shows its picture at once, with a small spinner, until its page is ready */
 #canvasEditScale.nx-ph::after{content:"";position:absolute;right:40px;top:40px;width:64px;height:64px;border-radius:50%;border:8px solid rgba(255,255,255,.35);border-top-color:#0071E3;animation:nxspin .8s linear infinite;box-shadow:0 0 0 4px rgba(0,0,0,.08)}
+
+/* Assign a video to someone */
+.nx-aswin { width: min(440px, 92vw); }
+.nx-aswin .nx-field { width: 100%; box-sizing: border-box; margin-bottom: 10px; }
+.nx-aslist { max-height: 52vh; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
+.nx-asrow { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 10px; background: none; text-align: left; cursor: pointer; font: inherit; color: #1D1D1F; }
+.nx-asrow:hover { background: #F5F5F7; }
+.nx-asrow.on { background: #EAF3FF; }
+.nx-asrow > span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.nx-asrow > span b { font-weight: 600; font-size: 13px; }
+.nx-asrow > span small { color: #6E6E73; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nx-asrow svg { width: 16px; height: 16px; color: #0071E3; }
+.nx-asav { width: 30px; height: 30px; flex: none; border-radius: 50%; background: #E8E8ED; color: #1D1D1F; display: grid; place-items: center; font-size: 13px; font-weight: 600; }
+.nx-aslist .nx-empty{min-height:120px}
+.nx-asg{display:flex;align-items:center;gap:4px;margin-top:2px;color:#6E6E73;font-size:12px;font-weight:400}.nx-asg svg{width:12px;height:12px}
