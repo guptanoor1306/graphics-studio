@@ -417,7 +417,10 @@ async function peopleList() {
   if (peopleCache && Date.now() - peopleCache.at < 5 * 60000) return peopleCache.people;
   const r = await laPost('people', {});
   const people = (r && Array.isArray(r.people) ? r.people : []).filter(p => p && p.email);
-  if (!people.length && r && r.error) throw new Error({ signed_out: 'Sign in to LA Studio to see your team.', pending_approval: 'Your LA Studio account is waiting for approval.', offline: 'LA Studio can\'t reach the team list right now. Try again in a moment.' }[r.error] || 'The team list isn\'t available right now.');
+  const why = r && (r.reason || r.error), code = r && r.code;
+  if (!people.length && why) throw new Error(code === 'pending_approval' ? 'Your LA Studio account is waiting for approval.'
+    : ({ signed_out: 'Sign in to LA Studio to see your team.', offline: 'LA Studio can\'t reach the team list right now. Try again in a moment.',
+      not_usual_address: 'The team list only shows in the usual Graphics address.' }[why] || 'The team list isn\'t available right now.'));
   peopleCache = { people, at: Date.now() };
   return people;
 }
