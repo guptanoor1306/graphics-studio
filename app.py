@@ -983,8 +983,39 @@ def projects_summary():
                     "la_name": l.get("la_name") or "", "in_layers": bool(sent and len(frames)),
                     "sent_layers": sent, "channel": la_link.channel_of(r.get("theme") or ""),
                     "people": [x for x in (look.get("people") or []) if isinstance(x, str)],
-                    "created_by": look.get("created_by") or ""})
+                    "created_by": look.get("created_by") or "",
+                    "assigned": look.get("assigned") if isinstance(look.get("assigned"), dict) else None})
     return out
+
+
+@app.post("/api/projects/{pid}/assign")
+async def assign_project(pid: int, req: Request):
+    """Assign a video to a person ({"email", "name"}; an empty email takes the assignment off). It then shows under their
+    "My projects". No Undo step; the change log keeps who assigned it and when."""
+    b = await req.json()
+    email = str(b.get("email") or "").strip().lower()[:120]
+    name = str(b.get("name") or "").strip()[:80]
+    if email and "@" not in email:
+        raise HTTPException(400, "pick a person")
+    by = who(req)
+
+    def run():
+        with connect() as c:
+            row = c.execute("select look from projects where id=?", (pid,)).fetchone()
+            if not row:
+                raise HTTPException(404, "project not found")
+            try:
+                look = json.loads(row["look"] or "{}") or {}
+            except ValueError:
+                look = {}
+            if email:
+                look["assigned"] = {"email": email, "name": name or email, "by": by, "at": time.time()}
+            else:
+                look.pop("assigned", None)
+            c.execute("update projects set look=? where id=?", (json.dumps(look, ensure_ascii=False), pid))
+            c.commit()
+            return look.get("assigned")
+    return {"assigned": await _db_call(run)}
 
 
 @app.post("/api/projects/{pid}/sent-layers")
