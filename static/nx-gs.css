@@ -1087,7 +1087,7 @@ body.nx #editModeApp.nx-tkedit .edit-mode-side{grid-column:2}
 .nx-aswin { width: min(440px, 92vw); }
 .nx-aswin .nx-field { width: 100%; box-sizing: border-box; margin-bottom: 10px; }
 .nx-aslist { max-height: 52vh; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
-.nx-asrow { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 10px; background: none; text-align: left; cursor: pointer; font: inherit; color: #1D1D1F; }
+.nx-asrow { flex: none; display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 10px; background: none; text-align: left; cursor: pointer; font: inherit; color: #1D1D1F; }
 .nx-asrow:hover { background: #F5F5F7; }
 .nx-asrow.on { background: #EAF3FF; }
 .nx-asrow > span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
