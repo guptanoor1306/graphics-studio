@@ -1097,3 +1097,4 @@ body.nx #editModeApp.nx-tkedit .edit-mode-side{grid-column:2}
 .nx-asav { width: 30px; height: 30px; flex: none; border-radius: 50%; background: #E8E8ED; color: #1D1D1F; display: grid; place-items: center; font-size: 13px; font-weight: 600; }
 .nx-aslist .nx-empty{min-height:120px}
 .nx-asg{display:flex;align-items:center;gap:4px;margin-top:2px;color:#6E6E73;font-size:12px;font-weight:400}.nx-asg svg{width:12px;height:12px}
+.nx-masg{display:inline-flex;align-items:center;gap:3px;color:var(--ink);font-weight:500;vertical-align:bottom}.nx-masg svg{width:12px;height:12px}

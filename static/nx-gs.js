@@ -205,7 +205,7 @@ window.nxBusy = msg => {
   let once = false;
   return () => { if (once) return; once = true; busyN = Math.max(0, busyN - 1); if (!busyN) v.hidden = true; };
 };   // LA Studio's Graphics tab clicked again (index.html's message listener)
-function openChannel(id, kit = '') { S.view = 'channel'; S.ch = id; S.kit = kit; S.picked.clear(); S.q = ''; P = null; renderList(); }
+function openChannel(id, kit = '') { S.view = 'channel'; S.ch = id; S.kit = kit; S.mine = false; S.picked.clear(); S.q = ''; P = null; renderList(); }
 
 function passes(v) {
   if (S.fst.size && !S.fst.has(status(v).k || 'none')) return false;
@@ -221,10 +221,16 @@ function sorted(arr) {
   const { k, d } = S.sort, f = SORTK[k] || SORTK.edited;
   return [...arr].sort((a, b) => { const x = f(a), y = f(b); return (x < y ? -1 : x > y ? 1 : 0) * d || (b.updated_at - a.updated_at); });
 }
+/* a video is this person's when it is assigned to them, or (assigned to nobody) they made or changed it */
+function isMine(v) {
+  const me = window.laUser, k = me && (me.email || me.name); if (!k) return false;
+  return v.assigned ? v.assigned.email === k || v.assigned.name === k : ((v.people || []).includes(k) || v.created_by === k);
+}
 function channelVideos() {
   const c = chById(S.ch);
   let vs = visible().filter(v => c?.kits.includes(v.theme));
-  if (S.kit) vs = vs.filter(v => v.theme === S.kit);
+  if (S.mine) vs = vs.filter(isMine);
+  else if (S.kit) vs = vs.filter(v => v.theme === S.kit);
   return vs;
 }
 function searchHits() {
@@ -235,14 +241,17 @@ function skeleton(n = 8) { return `<div class="nx-cards">${Array.from({ length: 
 
 function cardHTML(v, showKit, showCh) {
   const s = status(v), pk = S.picked.has(v.id);
-  const asg = v.assigned ? (v.assigned.email === meKey() ? 'Assigned to you' : 'Assigned to ' + (v.assigned.name || v.assigned.email).split(' ')[0]) : '';
-  const meta = [asg, showKit ? kitName(v.theme) : '', v.la_project ? (v.la_name || 'In a project') : '', ago(v.updated_at)].filter(Boolean).join(' · ');
+  // assigned: just who has it and when it was last edited; otherwise the kit, the LA Studio project (when it isn't the video's own name) and when
+  const asg = v.assigned ? (v.assigned.email === meKey() ? 'You' : (v.assigned.name || v.assigned.email).split(' ')[0]) : '';
+  const pj = v.la_project && (v.la_name || '').trim().toLowerCase() !== String(v.name || '').trim().toLowerCase() ? (v.la_name || 'In a project') : '';
+  const metaTxt = (asg ? [ago(v.updated_at)] : [showKit ? kitName(v.theme) : '', pj, ago(v.updated_at)]).filter(Boolean).join(' · ');
+  const metaHTML = (asg ? `<span class="nx-masg" data-tip="Assigned to ${E(v.assigned.name || v.assigned.email)}">${I('person')}${E(asg)}</span> · ` : '') + E(metaTxt);
   const bar = s.k === 'make' ? `<span class="nx-bar"><i style="width:${S.gen?.total ? Math.round(100 * v.frames / S.gen.total) : 35}%"></i></span>` : '';
   const c = chOfTheme(v.theme);
   return `<div class="nx-card${pk ? ' picked' : ''}" data-v="${v.id}" tabindex="0"><div class="nx-cn">${showCh && c ? `<span class="nx-mark" style="width:18px;height:18px;vertical-align:-4px;margin-right:6px">${LOGO[c.id]}</span>` : ''}${E(v.name)}</div>
     <button class="nx-more" data-more aria-label="More" data-tip="More">${I('more')}</button>
     <div class="nx-thumb">${v.first_fid ? '' : '<span class="nx-nf"><i></i>No frames yet</span>'}${thumbHTML(v)}<span class="nx-pill ${s.k}"><i></i>${E(s.t)}</span>${bar}</div>
-    <div class="nx-metar"><div class="nx-meta">${E(meta)}</div><button class="nx-ck" data-ck aria-label="Pick" data-tip="Pick" class="tip-up">${I('check')}</button></div></div>`;
+    <div class="nx-metar"><div class="nx-meta">${metaHTML}</div><button class="nx-ck" data-ck aria-label="Pick" data-tip="Pick" class="tip-up">${I('check')}</button></div></div>`;
 }
 function thHTML(k, label, icon, cls = '') {
   const on = S.sort.k === k, ar = on ? (S.sort.d > 0 ? '<path d="M8 12.5V3.5M4.5 7L8 3.5 11.5 7"/>' : '<path d="M8 3.5v9M4.5 9L8 12.5 11.5 9"/>') : '<path d="M5.5 6L8 3.5 10.5 6M5.5 10L8 12.5 10.5 10"/>';
@@ -324,7 +333,7 @@ function renderList() {
   const me = window.laUser, meKey = me && (me.email || me.name);
   let mineList = [], mine = '';
   if (meKey && !qs && !loading) {
-    mineList = visible().filter(v => v.assigned ? v.assigned.email === meKey || v.assigned.name === meKey : ((v.people || []).includes(meKey) || v.created_by === meKey)).sort((a, b) => (b.updated_at || 0) - (a.updated_at || 0));
+    mineList = visible().filter(isMine).sort((a, b) => (b.updated_at || 0) - (a.updated_at || 0));
     const shown = S.mineAll ? mineList : mineList.slice(0, 8);
     mine = `<div class="nx-sec">My projects <small class="nx-dim" style="font-weight:400">${mineList.length}</small><span class="nx-secr" style="display:flex;gap:12px">${mineList.length > 8 ? `<button class="nx-btn ghost" data-mineall>${S.mineAll ? 'Show fewer' : 'Show all'}</button>` : ''}${mineList.length ? viewSwitch() : ''}</span></div>` +
       videosBlock(shown, { showKit: true, showCh: true, emptyHTML: `<div class="nx-empty"><b>No projects of yours yet</b>Videos you make or change show here, for quick access.</div>` });
@@ -344,16 +353,19 @@ function renderChannel() {
   const qs = S.q.trim().toLowerCase();
   if (qs) vs = vs.filter(v => String(v.name || '').toLowerCase().includes(qs));
   const filtered = sorted(vs.filter(passes));
-  const tabs = multi ? `<div class="nx-tabs">${[['', 'All videos'], ...kits.map(t => [t, kitName(t)])].map(([t, l]) => `<button class="nx-tab${S.kit === t ? ' on' : ''}" data-kit="${t}">${E(l)}${S.kit === t && !loading ? ` (${t ? all.filter(v => v.theme === t).length : all.length})` : ''}</button>`).join('')}</div>`
+  const meOn = !!(window.laUser && (window.laUser.email || window.laUser.name)); if (!meOn) S.mine = false;
+  const tab = (attr, label, on, n) => `<button class="nx-tab${on ? ' on' : ''}" ${attr}>${E(label)}${on && !loading ? ` (${n})` : ''}</button>`;
+  const tabs = multi || meOn ? `<div class="nx-tabs">${tab('data-kit=""', 'All videos', !S.mine && !S.kit, all.length)}${meOn ? tab('data-minetab', 'My videos', S.mine, all.filter(isMine).length) : ''}${multi ? kits.map(t => tab(`data-kit="${t}"`, kitName(t), !S.mine && S.kit === t, all.filter(v => v.theme === t).length)).join('') : ''}</div>`
     : `<div class="nx-allh">All videos${loading ? '' : ` (${all.length})`}</div>`;
-  const where = c.name + (S.kit ? ' · ' + kitName(S.kit) : '');
+  const where = c.name + (S.mine ? ' · My videos' : S.kit ? ' · ' + kitName(S.kit) : '');
   let empty;
   if (qs) empty = `<div class="nx-empty"><b>Nothing matches "${E(S.q.trim())}"</b><button class="nx-btn ghost" data-clearq>Clear search</button></div>`;
   else if (vs.length && !filtered.length) empty = `<div class="nx-empty"><b>No videos match these filters</b><button class="nx-btn ghost" data-clearf>Clear filters</button></div>`;
+  else if (S.mine) empty = `<div class="nx-empty"><b>No videos of yours in ${E(c.name)} yet</b>Videos assigned to you, or that you make or change, show here.</div>`;
   else empty = `<div class="nx-empty"><b>No videos in ${E(where)} yet</b>Make one from a script, a voice-over or a storyboard.<button class="nx-btn primary" data-new>${I('plus')}New</button></div>`;
   m.innerHTML = `<div class="nx-top"><div class="nx-crumb"><button data-home>Graphics</button>${I('chev')}<span class="nx-mark">${LOGO[c.id]}</span><b>${c.name}</b></div>${searchHTML()}</div>
     <div class="nx-box${S.picked.size ? ' selmode' : ''}"><div class="nx-chrow">${tabs}<div class="nx-pright">${filterBtn()}${viewSwitch()}${kits.some(k => TK_THEMES.includes(k)) ? `<button class="nx-btn ghost lg" data-toolkit="${TK_THEMES.includes(S.kit) ? S.kit : ''}" data-tip="${TK_THEMES.includes(S.kit) ? `Ready-made frames for ${E(kitName(S.kit))} videos` : 'Ready-made frames for this channel’s videos'}">${I('frames')}Toolkit<svg class="i" viewBox="0 0 16 16">${IC.chev}</svg></button>` : ''}${skillKitOf(c) ? `<button class="nx-btn ghost lg" data-skill="${skillKitOf(c)}" data-tip="Pictures and house rules of the ${E(kitName(skillKitOf(c)))} skill">${I('gear')}Skill</button>` : ''}<button class="nx-btn primary lg" data-new>${I('plus')}New</button></div></div>
-    ${loading ? skeleton() : videosBlock(filtered, { showKit: multi && !S.kit, emptyHTML: empty })}</div>`;
+    ${loading ? skeleton() : videosBlock(filtered, { showKit: multi && (!S.kit || S.mine), emptyHTML: empty })}</div>`;
   bindList(m, filtered);
 }
 /* the kit whose Skill configuration this channel page opens: the kit tab picked, or the channel's one kit that has it */
@@ -371,7 +383,8 @@ function bindList(m, vs) {
     const skb = t.closest('[data-skill]'); if (skb) { const ch = chById(S.ch); return skillWin(skb.dataset.skill, 'pics', ch ? kitsOf(ch).filter(k => SKILL_KITS.includes(k)) : null); }
     if (t.closest('[data-clearq]')) { S.q = ''; return renderList(); }
     if (t.closest('[data-clearf]')) { S.fst.clear(); S.fpj = 'any'; return renderList(); }
-    const kit = t.closest('[data-kit]'); if (kit) { S.kit = kit.dataset.kit; S.picked.clear(); return renderList(); }
+    if (t.closest('[data-minetab]')) { S.mine = true; S.kit = ''; S.picked.clear(); return renderList(); }
+    const kit = t.closest('[data-kit]'); if (kit) { S.kit = kit.dataset.kit; S.mine = false; S.picked.clear(); return renderList(); }
     const mode = t.closest('[data-mode]'); if (mode) { S.mode = mode.dataset.mode; ls.set('nx.view', S.mode); return renderList(); }
     const so = t.closest('[data-sort]'); if (so) { const k = so.dataset.sort; S.sort = S.sort.k === k ? { k, d: -S.sort.d } : { k, d: k === 'edited' ? -1 : 1 }; ls.set('nx.sort', S.sort); return renderList(); }
     if (t.closest('[data-filter]')) return filterMenu(t.closest('[data-filter]'));
