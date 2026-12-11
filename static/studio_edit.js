@@ -509,9 +509,9 @@
     const w = p.offsetWidth, r = p.getBoundingClientRect().width;
     return w > 0 && r > 0 ? r / w : 1;
   }
-  function ensureAbsolute(el) {
+  function ensureAbsolute(el, r0) {
     const cs = getComputedStyle(el), pos = cs.position;
-    const r = el.getBoundingClientRect();
+    const r = r0 || el.getBoundingClientRect();     // r0: where it was before its neighbours left the flow
     /* its own scale is kept (only a translate - a centring trick - goes); its size is kept too: a layer that leaves the
        page's flow, or was stretched between left and right, would otherwise shrink to its words and wrap them, and a
        block inside a scaled box would jump in size and place (dragging looked like resizing) */
@@ -540,12 +540,41 @@
     el.style.right = "auto";    // decor placed from the right/bottom would stretch once left/top are set
     el.style.bottom = "auto";
     const w0 = r.width / (k * s), h0 = r.height / (k * s);
+    /* its height is kept too when leaving the flow changes it: a bar segment sized by % or by its flex box (a stacked
+       chart) became 80% of a much taller box, or nothing at all. A text layer whose height is its words keeps growing. */
+    if (!(el instanceof SVGElement) && h0 > 0) {
+      const h1 = el.getBoundingClientRect().height / (k * s);
+      if (Math.abs(h1 - h0) > 1) { el.style.height = Math.round(h0) + "px"; el.style.boxSizing = "border-box"; el.style.flex = "none"; }
+    }
     let oxp = w0 / 2, oyp = h0 / 2;
     try { const to = cs.transformOrigin.split(" ").map(parseFloat); if (!isNaN(to[0])) { oxp = to[0]; oyp = isNaN(to[1]) ? oyp : to[1]; } } catch (_) {}
     el.style.transform = Math.abs(s - 1) > 1e-3 ? `scale(${+s.toFixed(4)})` : "none";
     const o = parentOrigin(el);
     el.style.left = Math.round((r.left - o.x) / k - oxp * (1 - s)) + "px";
     el.style.top = Math.round((r.top - o.y) / k - oyp * (1 - s)) + "px";
+  }
+
+  /* a layer laid out by its box (a segment in a stacked bar, an item in a row): when it leaves the flow to be dragged,
+     the layers beside it closed the gap (the other segment slid down, the bar looked empty). They are pinned where they
+     were, and the box keeps its size; each one that moved is saved with the drag. */
+  function keepNeighbours(el) {
+    const par = el.parentElement, inFlow = (n) => { const p = getComputedStyle(n).position; return p === "static" || p === "relative" || p === "sticky"; };
+    if (!par || el instanceof SVGElement || !inFlow(el) || par === document.body || par.id === "stage") { ensureAbsolute(el); return []; }
+    const sibs = [...par.children].filter((n) => n !== el && n.matches("[data-spec-idx].studio-editable") && !n.closest("#studio-overlay") && inFlow(n));
+    const before = sibs.map((n) => n.getBoundingClientRect()), pr = par.getBoundingClientRect();
+    ensureAbsolute(el);
+    const moved = [];
+    sibs.forEach((n, i) => {
+      const a = before[i], b = n.getBoundingClientRect();
+      if (Math.abs(a.left - b.left) > 1 || Math.abs(a.top - b.top) > 1 || Math.abs(a.width - b.width) > 1 || Math.abs(a.height - b.height) > 1) moved.push([n, a]);
+    });
+    moved.forEach(([n, a]) => ensureAbsolute(n, a));
+    const pr2 = par.getBoundingClientRect(), pk = par.offsetWidth > 0 ? pr.width / par.offsetWidth : 1;
+    if (Math.abs(pr2.width - pr.width) > 1 || Math.abs(pr2.height - pr.height) > 1) {
+      par.style.width = Math.round(pr.width / pk) + "px"; par.style.height = Math.round(pr.height / pk) + "px"; par.style.boxSizing = "border-box"; par.style.flex = "none";
+      if (par.matches("[data-spec-idx].studio-editable")) moved.push([par]);
+    }
+    return moved.map((m) => m[0]);
   }
 
   function stageRestriction() {
@@ -772,7 +801,15 @@
           e.preventDefault();
           return;
         }
-        ensureAbsolute(drag.el);
+        /* a part inside a layer of its own group (a segment of a bar grouped with the bar and its label): the group moves,
+           so the outer layer is the one dragged - the segment used to leave its bar and label behind */
+        for (const key of ["psdGroup", "psdMerge"]) {
+          const g = drag.el.dataset[key]; if (!g) continue;
+          let a = drag.el.parentElement && drag.el.parentElement.closest("[data-spec-idx].studio-editable"), top = null;
+          while (a) { if (a.dataset[key] === g) top = a; a = a.parentElement && a.parentElement.closest("[data-spec-idx].studio-editable"); }
+          if (top) { drag.el = top; drag.idx = parseInt(top.dataset.specIdx, 10); break; }
+        }
+        drag.kept = keepNeighbours(drag.el);
         const pos = readPos(drag.el);
         const origin = parentOrigin(drag.el);
         drag.originX = origin.x;
@@ -860,9 +897,11 @@
       try {
         el.releasePointerCapture(drag.pointerId);
       } catch (_) {}
+      const kept = drag.kept || [];
       drag = null;
       postMove(el, idx);
       mates.forEach((o) => postMove(o.m, parseInt(o.m.dataset.specIdx, 10)));
+      kept.forEach((n) => { if (!mates.some((o) => o.m === n)) postMove(n, parseInt(n.dataset.specIdx, 10)); });
       lastBoundsSig = "";
       emitLayerBoundsToParent();
     }
