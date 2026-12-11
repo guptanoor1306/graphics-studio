@@ -85,7 +85,7 @@ body{font-family:Inter,sans-serif;color:var(--ink)}
 .nlabel.on .c{background:var(--yellow)}
 .nlabel.off{opacity:.35}
 .chip{position:absolute;display:flex;align-items:center;gap:22px;padding:18px 34px 18px 18px;border-radius:999px;font-weight:700;font-size:44px;white-space:nowrap}
-.chip .k{width:70px;height:70px;border-radius:50%;background-size:cover;display:flex;align-items:center;justify-content:center;color:#fff;font-style:italic;font-weight:600;font-size:38px;flex:none}
+.chip .k{width:70px;height:70px;border-radius:50%;background-size:116%;background-position:center;display:flex;align-items:center;justify-content:center;color:#fff;font-style:italic;font-weight:600;font-size:38px;flex:none}
 .chip.darkbg{background:#262626;border:2px solid #6b6b6b;color:#fff}
 .chip.lightbg{background:#fff;border:3px solid #1d1d1d;color:var(--ink);box-shadow:8px 8px 0 var(--shadow)}
 .chip.on{outline:4px solid var(--yellow);outline-offset:4px}
