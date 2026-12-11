@@ -3178,6 +3178,19 @@ function mfPlacePath(fr,mfPath){
  const m=/^items\.(\d+)$/.exec(mfPath);
  return !!(m&&Array.isArray(fr.items)&&typeof fr.items[+m[1]]==='string');
 }
+/* moves that come together (a layer dragged with its group, or with the neighbours it left) each change P.spec at once,
+   but their saves went out side by side and could land out of order: the last one to land won, and a neighbour's
+   new place was lost. One save at a time, and one more with everything when changes came in meanwhile. */
+let putBusy=null,putAgain=null;
+async function putSpecInOrder(note){
+ if(putBusy){putAgain=note;return putBusy}
+ const pid=P.id;
+ putBusy=(async()=>{
+  try{await api('/api/projects/'+pid,{method:'PUT',body:JSON.stringify({spec:P.spec,note})})}catch(e){alert(e.message);refreshEditCanvas()}
+  while(putAgain&&P&&P.id===pid){const n=putAgain;putAgain=null;try{await api('/api/projects/'+pid,{method:'PUT',body:JSON.stringify({spec:P.spec,note:n})})}catch(e){alert(e.message);refreshEditCanvas()}}
+ })();
+ try{await putBusy}finally{putBusy=null}
+}
 async function patchFrameItemMove(idx,x,y,cardIdx,mfPath,outer,more){
  if(!selectedFrameId||!P?.spec)return;
  const fid=selectedFrameId;
@@ -3216,7 +3229,7 @@ async function patchFrameItemMove(idx,x,y,cardIdx,mfPath,outer,more){
    setSpecPath(fr,mfPath,val);
   }
   P.spec.frames[fi]=fr;
-  try{await api('/api/projects/'+P.id,{method:'PUT',body:JSON.stringify({spec:P.spec,note:'mf move '+fid})})}catch(e){alert(e.message);refreshEditCanvas()}
+  await putSpecInOrder('mf move '+fid);
   return;
  }
  if(idx==null)return;
